@@ -17,7 +17,7 @@ import stryker4s.model.{CompilerErrMsg, TestInterfaceMapper, TestRunnerId}
 import stryker4s.mutants.applymutants.ActiveMutationContext
 import stryker4s.mutants.tree.InstrumenterOptions
 import stryker4s.run.testrunner.ProcessTestRunner
-import stryker4s.run.{Stryker4sRunner, TestRunner}
+import stryker4s.run.{ResourcePool, Stryker4sRunner, TestRunner, TestRunnerPool}
 import stryker4s.sbt.runner.LegacySbtTestRunner
 import xsbti.FileConverter
 
@@ -25,6 +25,10 @@ import java.io.{File as JFile, PrintStream}
 import scala.concurrent.duration.FiniteDuration
 
 import Stryker4sPlugin.autoImport.stryker
+
+/** The test runners, and what runs around all of them
+  */
+final private case class SbtTestRunners(runners: NonEmptyList[Resource[IO, TestRunner]], hooks: Resource[IO, Unit])
 
 final case class StrykerSbtContext(
     state: State,
@@ -45,11 +49,24 @@ class Stryker4sSbtRunner(
 
   def resolveTestRunners(
       tmpDir: Path
-  )(implicit config: Config): Either[NonEmptyList[CompilerErrMsg], NonEmptyList[Resource[IO, TestRunner]]] = {
+  )(implicit config: Config): Either[NonEmptyList[CompilerErrMsg], NonEmptyList[Resource[IO, TestRunner]]] =
+    resolveSbtTestRunners(tmpDir).map(_.runners)
+
+  /** Runs the project's `Tests.Setup` before the first test runner starts and its `Tests.Cleanup` after the last one
+    * stopped
+    */
+  override def resolveTestRunnerPool(
+      tmpDir: Path
+  )(implicit config: Config): Either[NonEmptyList[CompilerErrMsg], Resource[IO, TestRunnerPool]] =
+    resolveSbtTestRunners(tmpDir).map(testRunners => testRunners.hooks.flatMap(_ => ResourcePool(testRunners.runners)))
+
+  private def resolveSbtTestRunners(
+      tmpDir: Path
+  )(implicit config: Config): Either[NonEmptyList[CompilerErrMsg], SbtTestRunners] = {
     def setupLegacySbtTestRunner(
         settings: Seq[Def.Setting[?]],
         extracted: Extracted
-    ): NonEmptyList[Resource[IO, TestRunner]] = {
+    ): SbtTestRunners = {
       log.warn(
         "Using the legacy sbt testrunner. Note: this mode is much slower, and does not support compiler error detection. Consider disabling 'legacy-test-runner' for a better experience."
       )
@@ -65,13 +82,17 @@ class Stryker4sSbtRunner(
       )
       val newState = extracted.appendWithSession(fullSettings, ctx.state)
 
-      NonEmptyList.of(Resource.pure(new LegacySbtTestRunner(newState, fullSettings, extracted, ctx.targetProject)))
+      // sbt runs the test hooks itself in the test tasks the legacy test runner runs
+      SbtTestRunners(
+        NonEmptyList.of(Resource.pure(new LegacySbtTestRunner(newState, fullSettings, extracted, ctx.targetProject))),
+        Resource.unit
+      )
     }
 
     def setupSbtTestRunner(
         settings: Seq[Def.Setting[?]],
         extracted: Extracted
-    ): Either[NonEmptyList[CompilerErrMsg], NonEmptyList[Resource[IO, TestRunner]]] = {
+    ): Either[NonEmptyList[CompilerErrMsg], SbtTestRunners] = {
       val stryker4sVersion = this.getClass().getPackage().getImplementationVersion()
       log.debug(s"Resolved stryker4s version $stryker4sVersion")
 
@@ -161,12 +182,15 @@ class Stryker4sSbtRunner(
 
         // Arguments for the test frameworks, like a reporter's or a setting the tests read. Setup and cleanup hooks are
         // functions in this JVM and can not be passed to the test-runner process
-        val frameworkOptions = extractTaskValue(ctx.targetProject / Test / testOptions)
-        val apiTestGroups = TestInterfaceMapper.toApiTestGroups(frameworks, testGroups, frameworkOptions)
+        val projectTestOptions = extractTaskValue(ctx.targetProject / Test / testOptions)
+        val apiTestGroups = TestInterfaceMapper.toApiTestGroups(frameworks, testGroups, projectTestOptions)
 
-        testRunnerIds.map { id =>
-          ProcessTestRunner.create(ctx.javaHome, classpath, javaOpts, testEnvVars, apiTestGroups, id, sharedTimeout)
-        }
+        SbtTestRunners(
+          testRunnerIds.map { id =>
+            ProcessTestRunner.create(ctx.javaHome, classpath, javaOpts, testEnvVars, apiTestGroups, id, sharedTimeout)
+          },
+          TestHooks(projectTestOptions)
+        )
       }
     }
 
@@ -205,7 +229,7 @@ class Stryker4sSbtRunner(
       ) ++ {
         if (config.testFilter.nonEmpty) {
           val testFilter = new TestFilter()
-          // Added to, not replacing, the project's own options, so its test framework arguments are kept
+          // Added to, not replacing, the project's own options, so its test framework arguments and hooks are kept
           Seq(ctx.targetProject / Test / testOptions += Tests.Filter(testFilter(_)))
         } else
           Nil
