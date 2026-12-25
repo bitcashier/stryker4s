@@ -1,0 +1,33 @@
+# Fork only, never upstream: publishes this branch (upstream v1.1.2 plus the fixes open as upstream pull requests) to this
+# repository's GitHub Packages Maven registry, for builds that need the fixes before an upstream release carries them.
+# Dispatch by hand. A version can be published once: bump VERSION for every new build.
+name: Publish to GitHub Packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  VERSION: 1.1.2-bitcashier.1
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/setup
+        with:
+          java-version: 17
+      # The sbt 2 plugin and what it depends on at runtime, testrunner included: the plugin adds
+      # stryker4s-testrunner at its own version to the mutated project.
+      - name: Publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          sbt "set ThisBuild / version := \"$VERSION\";
+          set ThisBuild / publishTo := Some(\"github\" at \"https://maven.pkg.github.com/${{ github.repository }}\");
+          set ThisBuild / credentials += Credentials(\"GitHub Package Registry\", \"maven.pkg.github.com\", \"${{ github.actor }}\", sys.env(\"GITHUB_TOKEN\"));
+          sbtPlugin3/publish; core/publish; api/publish; testRunnerApi/publish; testRunner/publish"
