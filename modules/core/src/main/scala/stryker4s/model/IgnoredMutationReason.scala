@@ -38,3 +38,11 @@ case object InlineDefinition extends IgnoredMutationReason {
   def explanation: String =
     "This code is in an `inline` definition, which is expanded at its call sites, so a mutation switch can not be placed in it"
 }
+
+/** The statement holding the mutation is so large that a mutation switch with all of its mutants would not fit in a JVM
+  * method. Each mutant repeats the whole statement, so the mutants beyond what fits are left out.
+  */
+case object MutationSwitchTooLarge extends IgnoredMutationReason {
+  def explanation: String =
+    "The statement holding this mutation is too large to repeat once per mutant in a mutation switch within the JVM's 64 KB method limit"
+}
