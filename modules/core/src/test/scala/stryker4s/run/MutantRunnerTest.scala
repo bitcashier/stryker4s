@@ -239,7 +239,35 @@ class MutantRunnerTest extends Stryker4sIOSuite with LogMatchers with TestData {
         """Initial test run failed. Please make sure your tests pass before running Stryker4s.
           |2 test(s) failed:
           |  com.example.FooSpec adds: expected 2 but got 3
+          |      	at com.example.FooSpec
           |  com.example.BarSpec connects""".stripMargin
+      )
+  }
+
+  test("should show a failure's lines up to the limit and count the rest") {
+    val emptyReport = CoverageReport(Map.empty)
+    val message = (1 to MutantRunner.MaxFailureLines + 3).map(n => s"line $n").mkString("\n")
+    val failedTests = Seq(FailedTestDefinition("com.example.ChildJvmSpec", "allocates", Some(message)))
+    val testRunner = TestRunnerStub.withResults(
+      InitialTestRunCoverageReport(false, emptyReport, emptyReport, 1.second, Seq.empty, failedTests)
+    )()
+    val file = FileUtil.getResource("scalaFiles/simpleFile.scala")
+    val mutatedFile = MutatedFile(file, "def foo = 4".parseDef, NonEmptyVector.one(createMutant))
+
+    val sut = new MutantRunner(
+      testRunner,
+      new TestFileResolver(Seq.empty),
+      RollbackHandlerStub.alwaysSuccessful(),
+      ReporterStub()
+    )
+
+    val shownAfterFirst = (2 to MutantRunner.MaxFailureLines).map(n => s"\n      line $n").mkString
+    sut(Vector(mutatedFile))
+      .interceptMessage[InitialTestRunFailedException](
+        "Initial test run failed. Please make sure your tests pass before running Stryker4s." +
+          "\n1 test(s) failed:" +
+          "\n  com.example.ChildJvmSpec allocates: line 1" + shownAfterFirst +
+          "\n      ... 3 more line(s)"
       )
   }
 

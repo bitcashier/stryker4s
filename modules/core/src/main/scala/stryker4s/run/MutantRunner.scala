@@ -234,16 +234,26 @@ class MutantRunner(
       }
   }
 
-  /** The failed tests of an initial test run, each with the first line of its failure */
+  /** The failed tests of an initial test run, each with its failure: the first line after the test's name, the next
+    * ones indented below it, up to [[MaxFailureLines]] lines a test, then a count of the lines left out. A failure
+    * often says what went wrong only past its first line (a test runner's "... said:" before a child JVM's output).
+    */
   private def failedTestsText(failedTests: Seq[FailedTestDefinition]): String =
     if (failedTests.isEmpty) ""
     else
       failedTests
-        .map { test =>
-          val reason = test.message.flatMap(_.split('\n').headOption).fold("")(line => s": $line")
-          s"\n  ${test.fullyQualifiedName} ${test.name}$reason"
-        }
+        .map(test => s"\n  ${test.fullyQualifiedName} ${test.name}${test.message.fold("")(failureText)}")
         .mkString(s"\n${failedTests.size} test(s) failed:", "", "")
+
+  private def failureText(message: String): String = {
+    val lines = message.linesIterator.toVector
+    val shown = lines.take(MutantRunner.MaxFailureLines)
+    val left = lines.size - shown.size
+    val first = shown.headOption.fold("")(line => s": $line")
+    val rest = shown.drop(1).map(line => s"\n      $line").mkString
+    val omitted = if (left > 0) s"\n      ... $left more line(s)" else ""
+    first + rest + omitted
+  }
 
   private def staticMutant(mutant: MutantWithId): MutantResult = mutant
     .toMutantResult(
@@ -259,4 +269,10 @@ class MutantRunner(
       statusReason = "This mutant was not covered by any code.".some
     )
 
+}
+
+object MutantRunner {
+
+  /** The most lines of one failed test's failure the initial test run's error shows */
+  val MaxFailureLines = 40
 }
