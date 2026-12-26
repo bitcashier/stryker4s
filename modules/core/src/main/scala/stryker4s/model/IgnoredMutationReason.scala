@@ -46,3 +46,11 @@ case object MutationSwitchTooLarge extends IgnoredMutationReason {
   def explanation: String =
     "The statement holding this mutation is too large to repeat once per mutant in a mutation switch within the JVM's 64 KB method limit"
 }
+
+/** The code is an argument of a call configured in `macro-calls`, such as Quill's `quote` or `run`. The macro reads the
+  * argument as code (a quoted query, for example), and a mutation switch in it is code it can not translate.
+  */
+final case class MacroArgument(call: String) extends IgnoredMutationReason {
+  def explanation: String =
+    s"This code is an argument of `$call`, a macro call configured in `macro-calls`, so a mutation switch can not be placed in it"
+}

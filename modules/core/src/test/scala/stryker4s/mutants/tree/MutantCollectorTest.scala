@@ -9,6 +9,7 @@ import stryker4s.model.{
   ClosedByEndMarker,
   IgnoredMutationReason,
   InlineDefinition,
+  MacroArgument,
   MutantMetadata,
   MutatedCode,
   MutationSwitchTooLarge,
@@ -108,6 +109,36 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
       Vector("EqualityOperator", "EqualityOperator", "EqualityOperator", "MethodExpression")
     )
     assertEquals(found.keys.map(_.tree.syntax).toList, List("run(adults.map(_.name)).filter(_.nonEmpty)"))
+  }
+
+  test("apply should ignore the mutations in the arguments of a macro call and place the ones around it") {
+    implicit val dialect: Dialect = dialects.Scala3
+    // Quill's `run` translates its argument into SQL at compile time, so a switch in it would not compile
+    val tree = """object Repo:
+                 |  def adultNames = ctx.run(people.filter(p => p.age >= 18)).filter(_.nonEmpty)
+                 |""".stripMargin.parse[Source].get
+
+    val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
+
+    val (ignored, found) = sut(tree)
+    assertEquals(ignored.map(_._2).distinct, Vector(MacroArgument("run"): IgnoredMutationReason))
+    assertSameElements(
+      ignored.map(_._1.metadata.mutatorName),
+      // `>=` -> `>`, `<`, `==` and `filter` -> `filterNot`, all in the quoted query
+      Vector("EqualityOperator", "EqualityOperator", "EqualityOperator", "MethodExpression")
+    )
+    // The `filter` on the query's result runs outside the macro
+    assertEquals(
+      found.keys.map(_.tree.syntax).toList,
+      List("ctx.run(people.filter(p => p.age >= 18)).filter(_.nonEmpty)")
+    )
+    assertSameElements(
+      found.values.loneElement.map(_.mutatedStatement.syntax).toVector,
+      Vector(
+        "ctx.run(people.filter(p => p.age >= 18)).filterNot(_.nonEmpty)",
+        "ctx.run(people.filter(p => p.age >= 18)).filter(_.isEmpty)"
+      )
+    )
   }
 
   test("apply should ignore the mutants beyond what one mutation switch can hold") {
