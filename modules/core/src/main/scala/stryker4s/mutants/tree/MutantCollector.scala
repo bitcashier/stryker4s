@@ -65,12 +65,10 @@ class MutantCollector(traverser: TreeTraverser, matcher: MutantMatcher) {
       mutations: Mutations
   ): (Option[Mutations], Vector[IgnoredMutation]) = {
     // The original tree is one copy as well, in the default case
-    val mutantsWithinBudget = MutantCollector.SwitchSizeBudget / treeSize(placement.tree) - 1
+    val mutantsWithinBudget = MutantCollector.SwitchSizeBudget / placement.tree.nodeCount - 1
     val (kept, tooLarge) = mutations.toVector.splitAt(mutantsWithinBudget.max(0))
     (NonEmptyVector.fromVector(kept), tooLarge.map(_ -> (MutationSwitchTooLarge: IgnoredMutationReason)))
   }
-
-  private def treeSize(tree: Tree): Int = 1 + tree.children.map(treeSize).sum
 }
 
 object MutantCollector {
