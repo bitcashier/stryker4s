@@ -223,13 +223,14 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
   // The default case holds the original statement
   private def isMutated(caze: Case): Boolean = caze.pat =!= Pat.Wildcard()
 
-  /** The original statement in a switch's default case, without the coverage call in front of it
+  /** The original statement in a switch's default case, without the coverage calls in front of it
     */
   private def originalStatement(default: Case): Term = default.body match {
-    case Term.Block(first :: stats) if isCoverageCall(first) =>
-      stats match {
+    // One coverage call for each mutant of the switch
+    case Term.Block(stats @ (first :: _)) if isCoverageCall(first) =>
+      stats.dropWhile(isCoverageCall) match {
         case List(statement: Term) => statement
-        case _                     => Term.Block(stats)
+        case statements            => Term.Block(statements)
       }
     case body => body
   }

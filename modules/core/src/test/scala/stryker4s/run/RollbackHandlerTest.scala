@@ -312,6 +312,9 @@ class RollbackHandlerTest extends Stryker4sIOSuite with LogMatchers {
     val rolledBackText = rolledBack.mutatedSourceText[Pure].compile.string
     assert(rolledBackText.contains("query(_.size >= a)"), rolledBackText)
     assert(!rolledBackText.contains("_.size > a"), rolledBackText)
+    // Each mutant has a coverage call of its own, and none is left of the switch that is gone
+    assert(!rolledBackText.contains("coverMutant(0)"), rolledBackText)
+    assert(!rolledBackText.contains("coverMutant(1)"), rolledBackText)
     assert(rolledBackText.contains("x > 15"), rolledBackText)
   }
 
