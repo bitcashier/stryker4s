@@ -11,7 +11,7 @@ permissions:
   packages: write
 
 env:
-  VERSION: 1.1.2-bitcashier.3
+  VERSION: 1.1.2-bitcashier.4
 
 jobs:
   publish:
@@ -21,8 +21,9 @@ jobs:
       - uses: ./.github/setup
         with:
           java-version: 17
-      # The sbt 2 plugin and what it depends on at runtime, testrunner included: the plugin adds
-      # stryker4s-testrunner at its own version to the mutated project.
+      # Both sbt plugins (sbt 2 on Scala 3, sbt 1 on Scala 2.12) and what they depend on at runtime, testrunner
+      # included: the plugin adds stryker4s-testrunner at its own version to the mutated project, for that
+      # project's Scala version (3, 2.13 or 2.12).
       - name: Publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -30,4 +31,6 @@ jobs:
           sbt "set ThisBuild / version := \"$VERSION\";
           set ThisBuild / publishTo := Some(\"github\" at \"https://maven.pkg.github.com/${{ github.repository }}\");
           set ThisBuild / credentials += Credentials(\"GitHub Package Registry\", \"maven.pkg.github.com\", \"${{ github.actor }}\", sys.env(\"GITHUB_TOKEN\"));
-          sbtPlugin3/publish; core/publish; api/publish; testRunnerApi/publish; testRunner/publish"
+          sbtPlugin3/publish; core/publish; api/publish; testRunnerApi/publish; testRunner/publish;
+          sbtPlugin/publish; core2_12/publish; api2_12/publish; api2_13/publish; testRunnerApi2_12/publish;
+          testRunnerApi2_13/publish; testRunner2_12/publish; testRunner2_13/publish"
