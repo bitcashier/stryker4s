@@ -75,9 +75,12 @@ object MutantCollector {
 
   /** The most tree nodes, summed over the copies of the placed tree, that one mutation switch holds.
     *
-    * A switch is compiled into the method that holds the placed tree, and a JVM method's code is limited to 64 KB. The
-    * densest code measured (Scala 3.10, a `Seq` of string literals) took 7.4 bytes per node, so 8000 nodes stay below
-    * the limit; other shapes took 1 to 4 bytes per node. Code that a macro or an `inline` method expands can take more.
+    * A switch is compiled into the method that holds the placed tree, and a JVM method's code is limited to 64 KB. A
+    * `Seq` of string literals took 7.4 bytes per node (Scala 3.10), so 8000 nodes stay below the limit; other shapes
+    * took 1 to 4 bytes per node. Case class rows that fill in default arguments took 10 to 12 bytes per node (Scala
+    * 3.9.0), which the budget does not cover: a switch lifted out of an initializer gives its mutants methods of their
+    * own instead (see [[MutantInstrumenter.SplitSwitchAboveNodes]]), but one in a method body can still be too large.
+    * Code that a macro or an `inline` method expands can take more.
     */
   val SwitchSizeBudget = 8000
 }
