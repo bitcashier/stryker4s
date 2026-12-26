@@ -11,7 +11,7 @@ permissions:
   packages: write
 
 env:
-  VERSION: 1.1.2-bitcashier.2
+  VERSION: 1.1.2-bitcashier.3
 
 jobs:
   publish:
