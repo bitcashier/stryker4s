@@ -6,6 +6,9 @@ on:
     tags: ['v*']
   pull_request:
     types: [synchronize, opened, reopened]
+  # Fork only: the bitcashier fork's branches get no push or pull request runs, so a build of them is dispatched by
+  # hand before it is published (the release job below runs on master and tags only)
+  workflow_dispatch:
 
 permissions:
   contents: read
