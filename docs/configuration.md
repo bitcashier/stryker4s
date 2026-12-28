@@ -286,25 +286,25 @@ To calculate the actual timeout in milliseconds the following formula is used:
 timeoutForTestRun = netTime * timeoutFactor + timeout
 ```
 
-`netTime` is calculated during the initial test run. The result is logged on `info` level. For example: `Timeout set to 5600ms (net 400 milliseconds)`. With the default [timeout-scope](#timeout-scope-string) `per-mutant`, that global timeout is the most a mutant gets: its own `netTime` is the time its covering test files took in the initial test run.
+`netTime` is calculated during the initial test run. The result is logged on `info` level. For example: `Timeout set to 5600ms (net 400 milliseconds)`. With [timeout-scope](#timeout-scope-string) `per-mutant`, that global timeout is the most a mutant gets: its own `netTime` is the time its covering test files took in the initial test run.
 
 With `timeout-factor` you can configure the allowed deviation relative to the time of a normal test run. Tweak this if you notice that mutants are prone to creating slower code, but not infinite loops.
 `timeout` lets you configure an absolute deviation. Use it if you run Stryker on a busy machine and you need to wait longer to make sure that the code indeed entered an infinite loop. It can be configured using a number of milliseconds (`5000`) or a duration string (`5s`, `5000ms`)
 
 ### `timeout-scope` (`String`)
 
-**Config file:** `timeout-scope: global`  
-**Sbt:** `strykerTimeoutScope := "global"`  
-**CLI:** `--timeout-scope global`  
-**Default value:** `per-mutant`  
+**Config file:** `timeout-scope: per-mutant`  
+**Sbt:** `strykerTimeoutScope := "per-mutant"`  
+**CLI:** `--timeout-scope per-mutant`  
+**Default value:** `global`  
 **Since:** `v1.1.2-bitcashier.8` (the bitcashier fork)
 
 What a mutant's `netTime` (see [timeout](#timeout-finiteduration)) is:
 
 - `per-mutant`: the time the mutant's covering test files took in the initial test run, so a mutant covered by a few fast test files times out after seconds, not after the whole test suite's time. It is never more than the global timeout below. A test-runner process's first mutant gets the global timeout (the process loads the classes its first tests touch), and so does a mutant covered by a test file the initial test run did not time (a test runner of an older version).
-- `global`: the whole initial test run's time, the same for every mutant (the behaviour before this setting).
+- `global` (the default): the whole initial test run's time, the same for every mutant (the behaviour before this setting).
 
-A mutant that is slower than its own timeout but would have finished within the global one is reported as `Timeout`, not `Killed` or `Survived`. Use `global` if your tests' time varies a lot between runs.
+A mutant that is slower than its own timeout but would have finished within the global one is reported as `Timeout`, not `Killed` or `Survived`. That happens: on a bitcashier/core shard (treasury, 2026-12-28) 5 of 183 killed mutants, whose killing tests wait on concurrent work, became Timeouts after about 5 seconds instead of being killed within 23, so `per-mutant` is not the default.
 
 ### `previous-report` (`Path`)
 

@@ -31,7 +31,7 @@ object ExampleConfigs {
                           |    module: "someModule"
                           |  }
                           |  timeout-factor=2.5
-                          |  timeout-scope=global
+                          |  timeout-scope=per-mutant
                           |  previous-report="target/previous/report.json"
                           |  max-test-runner-reuse=15
                           |  legacy-test-runner=true

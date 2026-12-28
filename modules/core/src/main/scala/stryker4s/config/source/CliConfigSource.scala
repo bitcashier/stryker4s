@@ -146,7 +146,9 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
       makeOpt[Double](_.opt[Double]('F', "timeout-factor").text("The factor to multiply the timeout with."))
     val timeoutScope = makeOpt[String](
       _.opt[String]("timeout-scope")
-        .text("What a mutant's timeout is measured from: per-mutant (its covering tests' time, the default) or global.")
+        .text(
+          "What a mutant's timeout is measured from: global (the whole initial test run's time, the default) or per-mutant (its covering tests' time)."
+        )
     )
     val previousReport = makeOpt[JPath](
       _.opt[JPath]("previous-report")

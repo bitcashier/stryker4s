@@ -64,7 +64,7 @@ class DefaultsConfigSource[F[_]]() extends ConfigSource[F] {
 
   override def timeoutFactor: ConfigValue[F, Double] = ConfigValue.default(1.5)
 
-  override def timeoutScope: ConfigValue[F, TimeoutScope] = ConfigValue.default(TimeoutScope.PerMutant)
+  override def timeoutScope: ConfigValue[F, TimeoutScope] = ConfigValue.default(TimeoutScope.Global)
 
   override def previousReport: ConfigValue[F, Option[Path]] = ConfigValue.default(none)
 

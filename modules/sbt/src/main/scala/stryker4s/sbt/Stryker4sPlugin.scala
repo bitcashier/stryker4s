@@ -59,7 +59,7 @@ object Stryker4sPlugin extends AutoPlugin {
       "Timeout factor single mutation test run. timeoutForTestRun = netTime * timeoutFactor + timeout"
     )
     val strykerTimeoutScope = settingKey[String](
-      "What a mutant's timeout is measured from: per-mutant (the time its covering tests took in the initial test run, the default) or global (the whole initial test run)"
+      "What a mutant's timeout is measured from: global (the whole initial test run, the default) or per-mutant (the time its covering tests took in the initial test run)"
     )
     val strykerPreviousReport =
       settingKey[File]("A JSON report of an earlier run: a mutant it says was killed runs its killing test first")

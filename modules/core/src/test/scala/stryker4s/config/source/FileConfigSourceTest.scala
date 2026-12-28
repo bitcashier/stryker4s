@@ -29,7 +29,7 @@ class FileConfigSourceTest extends Stryker4sIOSuite with LogMatchers {
       config.thresholdsLow.load.assertEquals(65) *>
       config.thresholdsBreak.load.assertEquals(10) *>
       config.timeoutFactor.load.assertEquals(2.5) *>
-      config.timeoutScope.load.assertEquals(TimeoutScope.Global) *>
+      config.timeoutScope.load.assertEquals(TimeoutScope.PerMutant) *>
       config.previousReport.load.assertEquals(Path("target/previous/report.json").some) *>
       config.timeout.load.assertEquals(5.5.seconds) *>
       config.maxTestRunnerReuse.load.assertEquals(15.some) *>

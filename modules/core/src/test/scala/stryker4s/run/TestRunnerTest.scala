@@ -24,6 +24,8 @@ class TestRunnerTest extends Stryker4sIOSuite with LogMatchers with TestData {
 
   val coverageTestNames = Seq.empty[TestFile]
   implicit val config: Config = Config.default
+  private val perMutant: Config =
+    Config.default.copy(mutantRun = Config.default.mutantRun.copy(timeoutScope = TimeoutScope.PerMutant))
 
   test("timeoutRunner initialTestRun should complete the timeout after the initial testrun") {
     val op = for {
@@ -114,7 +116,7 @@ class TestRunnerTest extends Stryker4sIOSuite with LogMatchers with TestData {
   }
 
   test("timeoutRunner runMutant times a process's later mutants out after their covering test files' time") {
-    implicit val config: Config = Config.default.copy(timeout = 50.millis)
+    implicit val config: Config = perMutant.copy(timeout = 50.millis)
     val mutant = createMutant
     val fastTests = Seq(TestFile("FastSpec", Seq.empty, Some(1.millisecond)))
     val op = for {
@@ -132,36 +134,39 @@ class TestRunnerTest extends Stryker4sIOSuite with LogMatchers with TestData {
   }
 
   test("mutantTimeout is the timeout of the covering test files' time") {
+    implicit val config: Config = perMutant
     val tests = Seq(TestFile("ASpec", Seq.empty, Some(2.seconds)), TestFile("BSpec", Seq.empty, Some(1.second)))
 
     assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = true), (3.seconds * 1.5) + config.timeout)
   }
 
   test("mutantTimeout is never more than the global timeout") {
+    implicit val config: Config = perMutant
     val tests = Seq(TestFile("SlowSpec", Seq.empty, Some(100.seconds)))
 
     assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = true), 60.seconds)
   }
 
   test("mutantTimeout is the global timeout for a process's first mutant") {
+    implicit val config: Config = perMutant
     val tests = Seq(TestFile("ASpec", Seq.empty, Some(1.second)))
 
     assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = false), 60.seconds)
   }
 
   test("mutantTimeout is the global timeout when a covering test file has no time") {
+    implicit val config: Config = perMutant
     val tests = Seq(TestFile("ASpec", Seq.empty, Some(1.second)), TestFile("BSpec", Seq.empty, None))
 
     assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = true), 60.seconds)
   }
 
   test("mutantTimeout is the global timeout when no covering test file is named") {
+    implicit val config: Config = perMutant
     assertEquals(TestRunner.mutantTimeout(60.seconds, Seq.empty, warm = true), 60.seconds)
   }
 
-  test("mutantTimeout is the global timeout with the global timeout scope") {
-    implicit val config: Config =
-      Config.default.copy(mutantRun = Config.default.mutantRun.copy(timeoutScope = TimeoutScope.Global))
+  test("mutantTimeout is the global timeout with the global timeout scope (the default)") {
     val tests = Seq(TestFile("ASpec", Seq.empty, Some(1.second)))
 
     assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = true), 60.seconds)
