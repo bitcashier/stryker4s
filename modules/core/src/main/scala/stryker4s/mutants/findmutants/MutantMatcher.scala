@@ -3,14 +3,13 @@ package stryker4s.mutants.findmutants
 import cats.data.NonEmptyVector
 import cats.syntax.all.*
 import mutationtesting.cats.*
-import stryker4s.config.{Config, ExcludedMutation}
+import stryker4s.config.Config
 import stryker4s.extension.PartialFunctionOps.*
 import stryker4s.extension.TreeExtensions.{treeEq, PositionExtension, PrintExtension}
 import stryker4s.model.*
 import stryker4s.mutants.tree.{IgnoredMutation, IgnoredMutations, Mutations}
 import stryker4s.mutation.*
 
-import scala.annotation.tailrec
 import scala.meta.*
 
 import MutantMatcher.MutationMatcher
@@ -185,52 +184,8 @@ class MutantMatcherImpl()(implicit config: Config) extends MutantMatcher {
       }
 
     }
-    filterExclusions(mutations, replacements.head, original)
+    MutationExclusions(mutations, replacements.head, original)
 
-  }
-
-  private def filterExclusions(
-      mutations: NonEmptyVector[MutatedCode],
-      mutationType: Mutation[?],
-      original: Tree
-  ): Either[IgnoredMutations, Mutations] = {
-    if (excludedByConfig(mutationType.mutationName) || excludedByAnnotation(original, mutationType.fullName))
-      mutations.tupleRight(MutationExcluded).asLeft
-    else
-      mutations.asRight
-  }
-
-  private def excludedByConfig(mutation: String): Boolean =
-    config.excludedMutations.contains(ExcludedMutation(mutation))
-
-  @tailrec
-  private def excludedByAnnotation(original: Tree, mutationName: String): Boolean = {
-    import stryker4s.extension.TreeExtensions.*
-    original.parent match {
-      case Some(value) =>
-        value.getMods.exists(isSupressWarningsAnnotation(_, mutationName)) || excludedByAnnotation(
-          value,
-          mutationName
-        )
-      case None => false
-    }
-  }
-
-  private def isSupressWarningsAnnotation(mod: Mod, mutationName: String): Boolean = {
-    mod match {
-      case Mod.Annot(
-            Init.After_4_6_0(
-              Type.Name("SuppressWarnings"),
-              _,
-              List(Term.ArgClause(List(Member.Apply(Name("Array"), Term.ArgClause(params, _))), _))
-            )
-          ) =>
-        params.exists {
-          case Lit.String(`mutationName`) => true
-          case _                          => false
-        }
-      case _ => false
-    }
   }
 
 }
