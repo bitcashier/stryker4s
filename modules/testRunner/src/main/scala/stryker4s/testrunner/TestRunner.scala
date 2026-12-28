@@ -5,16 +5,27 @@ import stryker4s.model.MutantId
 import stryker4s.testrunner.api.*
 
 import java.io.{PrintWriter, StringWriter}
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 import scala.annotation.tailrec
+import scala.concurrent.duration.{Duration, FiniteDuration}
+import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
 sealed trait TestRunner {
   def runMutation(mutantId: MutantId, testFileNames: Seq[String]): TestRunResult
-  def initialTestRun(): TestRunResult
+  def initialTestRun(testFileNames: Seq[String]): TestRunResult
 }
 
-private[stryker4s] case class TestRunResult(status: Status, testsCompleted: Int, failedTests: Seq[FailedTestDefinition])
+/** The result of one test run. `testFileDurations` is how long each test file (suite) took, by fully qualified name:
+  * the summed time of its tasks, measured where coverage switches to it (`setActiveTest`).
+  */
+private[stryker4s] case class TestRunResult(
+    status: Status,
+    testsCompleted: Int,
+    failedTests: Seq[FailedTestDefinition],
+    testFileDurations: Map[String, FiniteDuration] = Map.empty
+)
 
 class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner with TestInterfaceMapper {
 
@@ -23,33 +34,29 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
   /** Create a new Test framework instance, create task definitions (filtered for coverage), and runs the tests for a
     * mutation (or the initial test-run when `mutation` is `None`).
     */
-  private def runTestFunction(mutation: Option[(MutantId, Seq[String])]): TestRunResult = {
+  private def runTestFunction(mutation: Option[MutantId], selection: TestSelection): TestRunResult = {
     val testsCompleted = new AtomicInteger(0)
     val statusRef = new AtomicReference[Status](Status.Success)
     val failedTestsRef = new AtomicReference[Seq[FailedTestDefinition]](Vector.empty)
+    val durations = new ConcurrentHashMap[String, java.lang.Long]()
 
     val eventHandler = mutation match {
       case Some(_) => new MutantRunEventHandler(statusRef, testsCompleted, failedTestsRef)
       case None    => new InitialTestRunEventHandler(statusRef, failedTestsRef)
     }
 
-    mutation.foreach { case (mutantId, _) => stryker4s.activeMutation = mutantId.value }
+    mutation.foreach(mutantId => stryker4s.activeMutation = mutantId.value)
 
-    val coveredTestNames: Option[Set[String]] = mutation.map(_._2.toSet)
-
-    context.testGroups.foreach { testGroup =>
-      val taskDefs =
-        testGroup.taskDefs.filter(td => coveredTestNames.forall(_.contains(td.fullyQualifiedName)))
-
-      // Skip running if there are no tests to run, or if another test group has already failed
-      if (taskDefs.nonEmpty && statusRef.get() != Status.Failure && statusRef.get() != Status.Error) {
+    selection.groups(context.testGroups).foreach { case (testGroup, taskDefs) =>
+      // Skip running if another test group has already failed
+      if (statusRef.get() != Status.Failure && statusRef.get() != Status.Error) {
         val RunnerOptions(args, remoteArgs) = testGroup.runnerOptions
         val framework =
           classLoader.loadClass(testGroup.frameworkClass).getConstructor().newInstance().asInstanceOf[Framework]
         val runner = framework.runner(args.toArray, remoteArgs.toArray, classLoader)
         try {
           val tasks = runner.tasks(taskDefs.map(toSbtTaskDef).toArray)
-          val _ = runTests(tasks.toIndexedSeq, statusRef, eventHandler)
+          val _ = runTests(tasks.toIndexedSeq, statusRef, eventHandler, durations)
         } finally {
           // Signal the framework that the run is done so it can release any (background) resources it allocated.
           val doneMessage = runner.done()
@@ -58,21 +65,33 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
       }
     }
 
-    TestRunResult(statusRef.get(), testsCompleted.get(), failedTestsRef.get())
+    TestRunResult(
+      statusRef.get(),
+      testsCompleted.get(),
+      failedTestsRef.get(),
+      durations.asScala.map { case (name, nanos) => name -> Duration.fromNanos(nanos.longValue()) }.toMap
+    )
   }
 
-  override def runMutation(mutantId: MutantId, testFileNames: Seq[String]): TestRunResult = {
-    runTestFunction(Some((mutantId, testFileNames)))
-  }
+  /** Runs the given test files in the order given: the test groups in the order of their first file named, the files of
+    * a group in the order named.
+    */
+  override def runMutation(mutantId: MutantId, testFileNames: Seq[String]): TestRunResult =
+    runTestFunction(Some(mutantId), TestSelection.InOrder(testFileNames))
 
-  override def initialTestRun(): TestRunResult = {
-    runTestFunction(None)
-  }
+  /** Runs the given test files (every one when none is named) in the order they were discovered.
+    */
+  override def initialTestRun(testFileNames: Seq[String]): TestRunResult =
+    runTestFunction(
+      None,
+      if (testFileNames.isEmpty) TestSelection.All else TestSelection.InDiscoveryOrder(testFileNames.toSet)
+    )
 
   private def runTests(
       testTasks: Seq[Task],
       status: AtomicReference[Status],
-      eventHandler: EventHandler
+      eventHandler: EventHandler,
+      durations: ConcurrentHashMap[String, java.lang.Long]
   ): sbt.testing.Status = {
 
     @tailrec
@@ -83,8 +102,15 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
           case Status.Failure => Array.empty[Task]
           case Status.Error   => Array.empty[Task]
           case _              =>
-            stryker4s.coverage.setActiveTest(task.taskDef().fullyQualifiedName())
-            task.execute(eventHandler, Array.empty)
+            val testFileName = task.taskDef().fullyQualifiedName()
+            stryker4s.coverage.setActiveTest(testFileName)
+            val start = System.nanoTime()
+            try task.execute(eventHandler, Array.empty)
+            finally {
+              val elapsed = java.lang.Long.valueOf(System.nanoTime() - start)
+              val _ =
+                durations.merge(testFileName, elapsed, (a, b) => java.lang.Long.valueOf(a.longValue + b.longValue))
+            }
         }
       )
       if (newTasks.nonEmpty) runTasks(newTasks)
@@ -161,5 +187,45 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
 
     throwable.printStackTrace(new PrintWriter(sw, true))
     sw.toString()
+  }
+}
+
+/** Which test files a run runs, and in which order. */
+sealed private[testrunner] trait TestSelection {
+
+  /** The test groups to run with their task definitions to run, in the order to run them; no group without one. */
+  def groups(testGroups: Seq[TestGroup]): Seq[(TestGroup, Seq[TaskDefinition])]
+}
+
+private[testrunner] object TestSelection {
+
+  /** Every test file, in the order they were discovered. */
+  case object All extends TestSelection {
+    def groups(testGroups: Seq[TestGroup]) = testGroups.map(group => group -> group.taskDefs).filter(_._2.nonEmpty)
+  }
+
+  /** The named test files, in the order they were discovered. */
+  final case class InDiscoveryOrder(testFileNames: Set[String]) extends TestSelection {
+    def groups(testGroups: Seq[TestGroup]) =
+      testGroups
+        .map(group => group -> group.taskDefs.filter(taskDef => testFileNames.contains(taskDef.fullyQualifiedName)))
+        .filter(_._2.nonEmpty)
+  }
+
+  /** The named test files, in the order named: a test group runs as a whole (one framework runner), so the groups go in
+    * the order of their first file named.
+    */
+  final case class InOrder(testFileNames: Seq[String]) extends TestSelection {
+    def groups(testGroups: Seq[TestGroup]) = {
+      val rank = testFileNames.zipWithIndex.reverse.toMap
+      testGroups
+        .map(group =>
+          group -> group.taskDefs
+            .filter(taskDef => rank.contains(taskDef.fullyQualifiedName))
+            .sortBy(taskDef => rank(taskDef.fullyQualifiedName))
+        )
+        .filter(_._2.nonEmpty)
+        .sortBy { case (_, taskDefs) => rank(taskDefs.head.fullyQualifiedName) }
+    }
   }
 }

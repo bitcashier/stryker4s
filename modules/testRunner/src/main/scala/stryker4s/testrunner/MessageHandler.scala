@@ -24,10 +24,10 @@ final class TestRunnerMessageHandler() extends MessageHandler {
           case NonFatal(e) => ErrorDuringTestRun.of(e.toString())
         }
 
-      case StartInitialTestRun() =>
+      case StartInitialTestRun(testFileNames) =>
         val ((duration, result), report) = collectCoverage {
           timed {
-            testRunner.initialTestRun()
+            testRunner.initialTestRun(testFileNames)
           }
         }
         toInitialTestResult(result, report, duration)
@@ -43,6 +43,17 @@ final class TestRunnerMessageHandler() extends MessageHandler {
     else TestsUnsuccessful.of(result.testsCompleted, failedTests = result.failedTests)
 
   def toInitialTestResult(result: TestRunResult, coverage: CoverageTestNameMap, duration: FiniteDuration): Response =
-    CoverageTestRunResult.of(result.status == Status.Success, coverage, duration, result.failedTests)
+    CoverageTestRunResult.of(
+      result.status == Status.Success,
+      withDurations(coverage, result),
+      duration,
+      result.failedTests
+    )
+
+  /** Each test file of the coverage with how long it took in the run */
+  private def withDurations(coverage: CoverageTestNameMap, result: TestRunResult): CoverageTestNameMap =
+    coverage.copy(testFiles = coverage.testFiles.map { case (id, testFile) =>
+      id -> testFile.copy(duration = result.testFileDurations.get(testFile.fullyQualifiedName))
+    })
 
 }

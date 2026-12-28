@@ -18,7 +18,8 @@ message Request {
   }
 }
 
-// Run the given test files with a mutant activated.
+// Run the given test files with a mutant activated, in the order given (a test-runner older than 1.1.2-bitcashier.8
+// runs them in the order they were discovered).
 message StartTestRun {
   reserved 2;
   reserved "fingerprints";
@@ -28,8 +29,11 @@ message StartTestRun {
   repeated string test_file_names = 3;
 }
 
-// Run all tests without a mutant activated, collecting coverage.
-message StartInitialTestRun {}
+// Run the tests without a mutant activated, collecting coverage.
+message StartInitialTestRun {
+  // Fully qualified names of the test files (suites) to run, in the order they were discovered. Empty: every test file.
+  repeated string test_file_names = 1;
+}
 
 // Set up the test-runner with the tests to run. Sent once, before any test run.
 message TestProcessContext {
@@ -140,6 +144,9 @@ message TestFileIds {
 message TestFile {
   string fully_qualified_name = 1;
   repeated TestDefinition definitions = 2;
+  // How long the test file took in the initial test run that reported it: the summed time of its tasks. Unset from a
+  // test-runner older than 1.1.2-bitcashier.8.
+  optional int64 duration = 3 [(scalapb.field).type = "scala.concurrent.duration.FiniteDuration"];
 }
 
 // A single test in a `TestFile`.
