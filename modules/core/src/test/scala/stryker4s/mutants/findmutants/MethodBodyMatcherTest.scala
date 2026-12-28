@@ -36,7 +36,8 @@ class MethodBodyMatcherTest extends Stryker4sSuite {
     ignored.map { case (m, reason) => methodName(m.metadata.description) -> reason }
   }
 
-  private def methodName(description: Option[String]): String = "`([^`]+)`".r.findAllMatchIn(description.value).toSeq(1).group(1)
+  private def methodName(description: Option[String]): String =
+    "`([^`]+)`".r.findAllMatchIn(description.value).toSeq(1).group(1)
 
   test("replaces each method's body by the default of its declared result type") {
     val source = """object Foo {
@@ -93,7 +94,8 @@ class MethodBodyMatcherTest extends Stryker4sSuite {
 
   test("makes no operator mutants") {
     // `>=`, `&&` and the string would each have operator mutants
-    val (ignored, found) = collector("object Foo { def check(age: Int): Unit = if (age >= 18 && ok) println(\"x\") }".parseSource)
+    val (ignored, found) =
+      collector("object Foo { def check(age: Int): Unit = if (age >= 18 && ok) println(\"x\") }".parseSource)
     assertEquals(ignored, Vector.empty)
     assertEquals(found.values.toSeq.flatMap(_.toVector).map(_.metadata.replacement), Seq("()"))
   }

@@ -7,8 +7,8 @@ import stryker4s.model.{BodyIsTheDefault, IgnoredMutationReason, NoDeclaredResul
 
 import scala.meta.*
 
-/** Mutation level `method` (extreme mutation, as PIT's Descartes engine does it): the bodies a method's body is replaced
-  * by, each a default value of the method's declared result type.
+/** Mutation level `method` (extreme mutation, as PIT's Descartes engine does it): the bodies a method's body is
+  * replaced by, each a default value of the method's declared result type.
   *
   * Stryker4s reads syntax only, so the type is the one the method declares, matched by its name as written:
   *   - `Unit`: `()`
@@ -66,20 +66,20 @@ case object MethodBodyDefault extends MethodBody {
     }
 
   private def defaultsOf(resultType: Type): Option[NonEmptyVector[Term]] = resultType match {
-    case SimpleName("Unit")                          => NonEmptyVector.one[Term](Lit.Unit()).some
-    case SimpleName("Boolean")                       => NonEmptyVector.of[Term](Lit.Boolean(false), Lit.Boolean(true)).some
-    case SimpleName("String")                        => NonEmptyVector.one[Term](Lit.String("")).some
-    case SimpleName(name) if Numbers.contains(name)  => NonEmptyVector.one[Term](Lit.Int(0)).some
+    case SimpleName("Unit")    => NonEmptyVector.one[Term](Lit.Unit()).some
+    case SimpleName("Boolean") => NonEmptyVector.of[Term](Lit.Boolean(false), Lit.Boolean(true)).some
+    case SimpleName("String")  => NonEmptyVector.one[Term](Lit.String("")).some
+    case SimpleName(name) if Numbers.contains(name)             => NonEmptyVector.one[Term](Lit.Int(0)).some
     case TermOf((companion, name)) if BigNumbers.contains(name) => NonEmptyVector.one[Term](zeroOf(companion)).some
-    case applied: Type.Apply                         => emptyOf(applied.tpe).map(NonEmptyVector.one)
-    case _                                           => none
+    case applied: Type.Apply                                    => emptyOf(applied.tpe).map(NonEmptyVector.one)
+    case _                                                      => none
   }
 
   private def emptyOf(constructor: Type): Option[Term] = constructor match {
-    case SimpleName("Option")                            => Term.Name("None").some
-    case SimpleName("List")                              => Term.Name("Nil").some
+    case SimpleName("Option")                               => Term.Name("None").some
+    case SimpleName("List")                                 => Term.Name("Nil").some
     case TermOf((term, name)) if Collections.contains(name) => Term.Select(term, Term.Name("empty")).some
-    case _                                               => none
+    case _                                                  => none
   }
 
   private def zeroOf(companion: Term.Ref): Term = Term.Apply(companion, Term.ArgClause(List(Lit.Int(0))))
@@ -115,8 +115,9 @@ case object MethodBodyDefault extends MethodBody {
   private object TermOf {
     def unapply(tpe: Type): Option[(Term.Ref, String)] = tpe match {
       case name: Type.Name     => (Term.Name(name.value): Term.Ref, name.value).some
-      case select: Type.Select => (Term.Select(select.qual, Term.Name(select.name.value)): Term.Ref, select.name.value).some
-      case _                   => none
+      case select: Type.Select =>
+        (Term.Select(select.qual, Term.Name(select.name.value)): Term.Ref, select.name.value).some
+      case _ => none
     }
   }
 }
