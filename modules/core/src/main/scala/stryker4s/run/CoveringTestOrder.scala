@@ -58,16 +58,18 @@ object CoveringTestOrder {
     */
   def readPreviousReport(path: Option[Path])(implicit log: Logger): IO[Option[MutationTestResult[Json]]] =
     path.flatTraverse { reportPath =>
-      Files[IO].exists(reportPath).ifM(
-        Files[IO]
-          .readUtf8(reportPath)
-          .compile
-          .string
-          .flatMap(text => IO.fromEither(decodeReport(text)))
-          .flatTap(_ => IO(log.info(s"Running each mutant's killing test file of $reportPath first")))
-          .map(_.some),
-        IO(log.info(s"No previous report at $reportPath: each mutant's covering test files run without it")).as(none)
-      )
+      Files[IO]
+        .exists(reportPath)
+        .ifM(
+          Files[IO]
+            .readUtf8(reportPath)
+            .compile
+            .string
+            .flatMap(text => IO.fromEither(decodeReport(text)))
+            .flatTap(_ => IO(log.info(s"Running each mutant's killing test file of $reportPath first")))
+            .map(_.some),
+          IO(log.info(s"No previous report at $reportPath: each mutant's covering test files run without it")).as(none)
+        )
     }
 
   private def decodeReport(text: String): Either[io.circe.Error, MutationTestResult[Json]] = {
@@ -77,9 +79,12 @@ object CoveringTestOrder {
 
   /** The test files whose tests killed each mutant of the report, by the mutant's key */
   def previousKillers(report: MutationTestResult[Json]): Map[MutantKey, Set[String]] = {
-    val testFileOfTest: Map[String, String] = report.testFiles.toList.flatMap(_.toList).flatMap {
-      case (fileName, testFile) => testFile.tests.map(_.id -> testFileName(fileName))
-    }.toMap
+    val testFileOfTest: Map[String, String] = report.testFiles.toList
+      .flatMap(_.toList)
+      .flatMap { case (fileName, testFile) =>
+        testFile.tests.map(_.id -> testFileName(fileName))
+      }
+      .toMap
     report.files.toList.flatMap { case (file, result) =>
       result.mutants
         .filter(_.status == MutantStatus.Killed)

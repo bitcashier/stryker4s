@@ -16,12 +16,20 @@ class CoveringTestOrderTest extends Stryker4sIOSuite with LogMatchers {
   private val otherMutant = MutantKey("src/main/scala/Foo.scala", "EqualityOperator", "==", location)
 
   private val slow = ApiTestFile("a.SlowSpec", Seq(ApiTestDefinition(TestDefinitionId(0), "slow")), Some(9.seconds))
-  private val medium = ApiTestFile("a.MediumSpec", Seq(ApiTestDefinition(TestDefinitionId(1), "medium")), Some(5.seconds))
+  private val medium =
+    ApiTestFile("a.MediumSpec", Seq(ApiTestDefinition(TestDefinitionId(1), "medium")), Some(5.seconds))
   private val fast = ApiTestFile("a.FastSpec", Seq(ApiTestDefinition(TestDefinitionId(2), "fast")), Some(1.second))
   private val untimed = ApiTestFile("a.UntimedSpec", Seq(ApiTestDefinition(TestDefinitionId(3), "untimed")), None)
 
   private def killedBy(testFile: ApiTestFile): MutantResult =
-    MutantResult("1", "EqualityOperator", "!=", location, MutantStatus.Killed, killedBy = Some(testFile.definitions.map(_.id.toString)))
+    MutantResult(
+      "1",
+      "EqualityOperator",
+      "!=",
+      location,
+      MutantStatus.Killed,
+      killedBy = Some(testFile.definitions.map(_.id.toString))
+    )
 
   /** A previous report in which the mutant was killed by a test of `a.SlowSpec` */
   private val previousReport: MutationTestResult[Json] = MutationTestResult(
@@ -79,7 +87,9 @@ class CoveringTestOrderTest extends Stryker4sIOSuite with LogMatchers {
       fs2.Stream.emit(json).through(Files[IO].writeUtf8(path)).compile.drain *>
         CoveringTestOrder
           .readPreviousReport(Some(path))
-          .map(report => assertEquals(report.map(CoveringTestOrder.previousKillers), Some(Map(mutant -> Set("a.SlowSpec")))))
+          .map(report =>
+            assertEquals(report.map(CoveringTestOrder.previousKillers), Some(Map(mutant -> Set("a.SlowSpec"))))
+          )
     }
   }
 

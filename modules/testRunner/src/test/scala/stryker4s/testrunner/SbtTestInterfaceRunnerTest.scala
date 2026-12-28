@@ -39,7 +39,8 @@ class SbtTestInterfaceRunnerTest extends munit.FunSuite {
 
     handler.handleMessage(StartInitialTestRun(Seq.empty)) match {
       case result: CoverageTestRunResult =>
-        val durations = result.coverageTestNameMap.testFiles.values.map(file => file.fullyQualifiedName -> file.duration).toMap
+        val durations =
+          result.coverageTestNameMap.testFiles.values.map(file => file.fullyQualifiedName -> file.duration).toMap
         assertEquals(durations.keySet, Set(fast, slow, other))
         assert(durations(slow).exists(_ >= SlowFixtureSuite.Sleep), durations)
       case other => fail(s"Expected a CoverageTestRunResult, got $other")
