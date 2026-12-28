@@ -65,8 +65,29 @@ Until the key is proven, a reuse is an assumption. So:
 - Only after the cross-check has stayed clean over several weeks of ordinary commits should a gate trust incremental
   results on their own.
 
+## Per-test coverage, and what it can share with the key
+
+Wanted next as a runner speed-up (not built in 1.1.2-bitcashier.8): run only the tests inside a covering test file that
+reached the mutant, not the whole file.
+
+- Recording: coverage is switched per test file today (`setActiveTest` at each task). ScalaTest reports each test's
+  start (`TestStarting`) to a `Reporter`; the test-runner would install one that switches the active test to the test,
+  not the file, so `coverMutant` records (test file, test). munit and other frameworks need their own hook; a framework
+  without one keeps per-file coverage.
+- Running: a mutant's run would send `TaskDef`s with `TestSelector`s of the covering tests only (the sbt test interface
+  already carries selectors, `TaskDefinition.selectors`), in the order `CoveringTestOrder` gives, tests ordered within
+  a file by the same rules.
+- Constraint: a test may depend on what earlier tests of its file set up (fixtures in the constructor, `beforeAll`,
+  shared state), so a selector run can fail or pass where the whole file would not. Like the test-file order, it must
+  not change what the full run decides: the periodic full run (whole covering files) stays the verdict, and a status
+  that a per-test run and the full run disagree on is a finding against per-test selection, to be cross-checked the
+  same way as reused results above.
+- Sharing with the key: yes, the same recording point. Both need "what did this unit of tests touch", recorded at the
+  switch of the active test: per-test coverage records mutants per test, the key records classes used per test file.
+  One switch (per test where the framework reports tests, per file otherwise) can feed both, and a file's class set is
+  the union of its tests' sets, so recording per test serves the key too.
+
 ## Not in this design
 
-- Per-test coverage (which test inside a suite covers a mutant): out of scope for this release.
 - Mutating only the files changed since the base: that is the caller's choice of `mutate` globs, and a mutant whose file
   is unchanged still needs the key above, because what it calls may have changed.
