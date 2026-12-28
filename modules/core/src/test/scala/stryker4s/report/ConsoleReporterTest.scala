@@ -308,7 +308,10 @@ class ConsoleReporterTest extends Stryker4sIOSuite with LogMatchers {
             // A Boolean method: two mutants on one body
             MutantResult("0", "MethodBody", "false", body, MutantStatus.Killed),
             MutantResult("1", "MethodBody", "true", body, MutantStatus.Survived),
-            MutantResult("2", "MethodBody", "", Location(Position(2, 1), Position(2, 3)), MutantStatus.Ignored)
+            MutantResult("2", "MethodBody", "", Location(Position(2, 1), Position(2, 3)), MutantStatus.Ignored),
+            // A Boolean method that runs while its class initializes: both mutants are static, so Ignored
+            MutantResult("3", "MethodBody", "false", Location(Position(3, 1), Position(3, 3)), MutantStatus.Ignored),
+            MutantResult("4", "MethodBody", "true", Location(Position(3, 1), Position(3, 3)), MutantStatus.Ignored)
           )
         )
       )
@@ -316,7 +319,7 @@ class ConsoleReporterTest extends Stryker4sIOSuite with LogMatchers {
     sut
       .onRunFinished(FinishedRunEvent(results, Metrics.calculateMetrics(results), 15.seconds, config.baseDir))
       .assertLoggedWarn(
-        "Mutation level `method` (extreme mutation): the bodies of 1 method(s) replaced, 1 method(s) skipped (each with its reason in the report). This is a first pass for pseudo-tested methods, not the operator run: its score is not the mutation score."
+        "Mutation level `method` (extreme mutation): 1 method(s) had their body replaced and tested, 2 method(s) were not tested (no default for their result type, no declared result type, excluded or static: each with its reason in the report). This is a first pass for pseudo-tested methods, not the operator run: its score is not the mutation score."
       )
       .assertLoggedInfo(s"Method-level score (extreme mutation, not the mutation score): ${Green("50.0")}%")
   }

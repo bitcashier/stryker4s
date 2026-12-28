@@ -111,17 +111,19 @@ class ConsoleReporter()(implicit config: Config, log: Logger) extends Reporter {
     case MutationLevel.Method   => "Method-level score (extreme mutation, not the mutation score)"
   }
 
-  /** How many methods mutation level `method` replaced the body of and how many it skipped, and that it is not the
-    * operator run
+  /** How many methods mutation level `method` tested and how many it did not, and that it is not the operator run.
+    * Counted per method body, not per mutant: a `Boolean` method has two
     */
   private def methodLevelSummary(report: MutationTestResult[Config]): String = {
-    val methodMutants = report.files.toSeq.flatMap { case (file, result) =>
-      result.mutants.filter(_.mutatorName == MethodBodyDefault.mutationName).map(file -> _)
-    }
-    val (skipped, mutated) = methodMutants.partition { case (_, mutant) => mutant.status == MutantStatus.Ignored }
-    // A `Boolean` method has two mutants on the same body
-    val mutatedMethods = mutated.map { case (file, mutant) => file -> mutant.location }.distinct.size
-    s"Mutation level `method` (extreme mutation): the bodies of $mutatedMethods method(s) replaced, ${skipped.size} method(s) skipped (each with its reason in the report). This is a first pass for pseudo-tested methods, not the operator run: its score is not the mutation score."
+    val statusesPerMethod = report.files.toSeq
+      .flatMap { case (file, result) =>
+        result.mutants.filter(_.mutatorName == MethodBodyDefault.mutationName).map(m => (file, m.location) -> m.status)
+      }
+      // groupBy, not groupMap: core also builds for Scala 2.12
+      .groupBy(_._1)
+      .map { case (method, statuses) => method -> statuses.map(_._2) }
+    val (untested, tested) = statusesPerMethod.values.partition(_.forall(_ == MutantStatus.Ignored))
+    s"Mutation level `method` (extreme mutation): ${tested.size} method(s) had their body replaced and tested, ${untested.size} method(s) were not tested (no default for their result type, no declared result type, excluded or static: each with its reason in the report). This is a first pass for pseudo-tested methods, not the operator run: its score is not the mutation score."
   }
 
   private def resultToString(name: String, mutants: Seq[(String, MutantResult, String)]): Str = {
