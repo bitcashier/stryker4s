@@ -25,7 +25,7 @@ class ConfigEncoderTest extends Stryker4sSuite with CirceConfigEncoder {
   test("configEncoder should be able to encode a filled config") {
     expectJsonConfig(
       defaultConfig.copy(
-        mutate = Seq("**/main/scala/**.scala"),
+        mutate = Seq(MutateEntry.Glob("**/main/scala/**.scala")),
         testFilter = Seq("foo.scala"),
         files = Seq("file.scala"),
         excludedMutations = Seq(ExcludedMutation("bar.scala")),

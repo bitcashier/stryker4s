@@ -31,7 +31,7 @@ trait CirceConfigEncoder {
       "mutation-level"
     )((c: Config) =>
       (
-        c.mutate,
+        c.mutate.map(_.text),
         c.testFilter,
         c.baseDir,
         c.reporters,

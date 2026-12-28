@@ -15,6 +15,5 @@ class GlobFileResolver protected[files] (basePath: Path, pattern: Seq[String]) e
 }
 
 object GlobFileResolver {
-  def forMutate()(implicit config: Config): GlobFileResolver = new GlobFileResolver(config.baseDir, config.mutate)
   def forFiles()(implicit config: Config): GlobFileResolver = new GlobFileResolver(config.baseDir, config.files)
 }

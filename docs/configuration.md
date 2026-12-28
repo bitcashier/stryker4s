@@ -91,8 +91,22 @@ The default for this will find files in the common Scala project format.
 
 You can _ignore_ files by adding an exclamation mark (`!`) at the start of an expression.
 
-Each entry is a whole-file glob: unlike StrykerJS's `mutate`, there is no `file:10-20` line-range form (an entry is
-handed to Java's glob `PathMatcher` as it is). To mutate only what a change touched, list the changed files.
+An entry can also name one file with a range of it, as StrykerJS writes it: `src/main/scala/Foo.scala:10-20` mutates
+lines 10 to 20 of `Foo.scala`, and `src/main/scala/Foo.scala:5:3-6:12` mutates from line 5, column 3 to line 6, column 12
+(either column may be left out). Lines count from 1 and columns from 0, both ends included; a start column left out is
+the start of the line, an end column left out is the end of the line. A mutant is kept when its code shares at least one
+position with a range given for its file, so a mutant that reaches into the range from outside it (an `if` around a
+changed condition) is kept. To mutate only what a change touched, give each changed file the ranges of its changed
+lines, for example `mutate: [ "src/main/scala/Foo.scala:10-20", "src/main/scala/Foo.scala:42-42", "src/main/scala/Bar.scala:5-9" ]`.
+
+- A range selects its file even when no glob does. A file with a range keeps only the mutants in its ranges, even when a
+  glob also selects it; the files a glob selects that have no range keep every mutant, as before ranges existed.
+- A `!` glob still leaves a file out, a range given for it included.
+- A range is given on one file's path (relative to `base-dir`, or absolute), not on a glob, and not on a `!` entry.
+- An entry ending in `:` and digits, `:` and `-` that is not a valid range (`Foo.scala:10`, `Foo.scala:0-5`,
+  `Foo.scala:20-10`) is a configuration error naming the entry.
+- The filter applies to every kind of mutant alike: those in fields and initialisers (static mutants included) and those
+  reported as ignored, which a range leaves out of the report when they are outside it.
 
 ### `test-filter` (`Seq[String]`)
 

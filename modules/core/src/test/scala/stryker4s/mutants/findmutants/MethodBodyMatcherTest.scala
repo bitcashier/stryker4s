@@ -1,5 +1,6 @@
 package stryker4s.mutants.findmutants
 
+import stryker4s.model.MutationScope
 import stryker4s.config.Config
 import stryker4s.extension.TreeExtensions.PrintExtension
 import stryker4s.model.{
@@ -24,7 +25,7 @@ class MethodBodyMatcherTest extends Stryker4sSuite {
 
   /** Each mutant's replacement and the method it replaces the body of (from its description), in source order */
   private def replacementsIn(source: String): Seq[(String, String)] = {
-    val (_, found) = collector(source.parseSource)
+    val (_, found) = collector(source.parseSource, MutationScope.WholeFile)
     found.values.toSeq
       .flatMap(_.toVector)
       .sortBy(m => (m.metadata.location.start.line, m.metadata.replacement))
@@ -32,7 +33,7 @@ class MethodBodyMatcherTest extends Stryker4sSuite {
   }
 
   private def skippedIn(source: String): Seq[(String, IgnoredMutationReason)] = {
-    val (ignored, _) = collector(source.parseSource)
+    val (ignored, _) = collector(source.parseSource, MutationScope.WholeFile)
     ignored.map { case (m, reason) => methodName(m.metadata.description) -> reason }
   }
 
@@ -85,7 +86,7 @@ class MethodBodyMatcherTest extends Stryker4sSuite {
   }
 
   test("puts the mutants on the method's body") {
-    val (_, found) = collector("object Foo { def count: Int = items.size }".parseSource)
+    val (_, found) = collector("object Foo { def count: Int = items.size }".parseSource, MutationScope.WholeFile)
     val (placement, mutations) = found.loneElement
     assertEquals(placement.tree.syntaxFor(config.scalaDialect), "items.size")
     assertEquals(mutations.toVector.map(_.mutatedStatement.syntaxFor(config.scalaDialect)), Vector("0"))
@@ -95,7 +96,10 @@ class MethodBodyMatcherTest extends Stryker4sSuite {
   test("makes no operator mutants") {
     // `>=`, `&&` and the string would each have operator mutants
     val (ignored, found) =
-      collector("object Foo { def check(age: Int): Unit = if (age >= 18 && ok) println(\"x\") }".parseSource)
+      collector(
+        "object Foo { def check(age: Int): Unit = if (age >= 18 && ok) println(\"x\") }".parseSource,
+        MutationScope.WholeFile
+      )
     assertEquals(ignored, Vector.empty)
     assertEquals(found.values.toSeq.flatMap(_.toVector).map(_.metadata.replacement), Seq("()"))
   }
@@ -138,7 +142,7 @@ class MethodBodyMatcherTest extends Stryker4sSuite {
   test("reports an inline method as ignored, as the operator level does") {
     implicit val dialect: Dialect = dialects.Scala3
     val tree = "object Foo:\n  inline def count: Int = items.size\n".parse[Source].get
-    val (ignored, found) = collector(tree)
+    val (ignored, found) = collector(tree, MutationScope.WholeFile)
     assertEquals(found.size, 0)
     assertEquals(ignored.map(_._2), Vector(InlineDefinition: IgnoredMutationReason))
   }

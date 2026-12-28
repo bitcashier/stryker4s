@@ -112,7 +112,10 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
         .unbounded()
         .action((x, acc) => acc.map(_ :+ x).orElse(Seq(x).some))
 
-    val mutate = makeRepeatOpt[String](_.opt[String]('m', "mutate").text("A glob expression of files to mutate."))
+    val mutate = makeRepeatOpt[String](
+      _.opt[String]('m', "mutate")
+        .text("A glob expression of files to mutate, or one file with a range of it: path:10-20, path:5:3-6:12.")
+    )
 
     val testFilter = makeRepeatOpt[String](_.opt[String]('t', "test-filter").text("A glob expression of tests to run."))
 

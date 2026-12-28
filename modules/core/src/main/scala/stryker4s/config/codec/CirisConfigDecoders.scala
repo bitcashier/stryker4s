@@ -25,6 +25,9 @@ trait CirisConfigDecoders {
       }
     }
 
+  implicit def mutateEntryDecoder: ConfigDecoder[String, MutateEntry] =
+    ConfigDecoder[String].mapEither { case (_, entry) => MutateEntry.parse(entry).leftMap(ConfigError(_)) }
+
   implicit def reporterDecoder: ConfigDecoder[String, ReporterType] = ConfigDecoder[String].mapOption("reporter") {
     _.toLowerCase match {
       case "console"   => Console.some

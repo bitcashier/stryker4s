@@ -1,5 +1,6 @@
 package stryker4s.mutants
 
+import stryker4s.model.FileToMutate
 import fansi.Color.*
 import fs2.Stream
 import stryker4s.config.{Config, ExcludedMutation}
@@ -21,7 +22,7 @@ class MutatorTest extends Stryker4sIOSuite with LogMatchers {
   test("run should return a single Tree with changed pattern match") {
     val files = Stream(FileUtil.getResource("scalaFiles/simpleFile.scala"))
 
-    sut.go(files).asserting { case (_, result) =>
+    sut.go(files.map(FileToMutate.wholeFile)).asserting { case (_, result) =>
       val expected =
         """object Foo {
           |  def bar = _root_.stryker4s.activeMutation match {
@@ -58,7 +59,7 @@ class MutatorTest extends Stryker4sIOSuite with LogMatchers {
     )
     val files = Stream(FileUtil.getResource("scalaFiles/methodLevelFile.scala"))
 
-    methodLevel.go(files).asserting { case (ignored, result) =>
+    methodLevel.go(files.map(FileToMutate.wholeFile)).asserting { case (ignored, result) =>
       // `bar` declares no result type, so it is skipped (as ignored, which takes the file's first id), and the
       // operators in it are not mutated
       val expected =
@@ -97,7 +98,7 @@ class MutatorTest extends Stryker4sIOSuite with LogMatchers {
     )
     val files = Stream(FileUtil.getResource("scalaFiles/simpleFile.scala"))
 
-    sut.go(files).asserting { files =>
+    sut.go(files.map(FileToMutate.wholeFile)).asserting { files =>
       val fileOrigin = files._2.loneElement.fileOrigin
       assertLoggedDebug(s"Instrumenting mutations in 2 places for $fileOrigin")
       assertLoggedInfo(s"Found ${Cyan("1")} file(s) to be mutated.")
@@ -116,7 +117,7 @@ class MutatorTest extends Stryker4sIOSuite with LogMatchers {
     val files = Stream(FileUtil.getResource("scalaFiles/simpleFile.scala"))
 
     sut
-      .go(files)
+      .go(files.map(FileToMutate.wholeFile))
       .assertLoggedInfo(s"Found ${Cyan("1")} file(s) to be mutated.")
       .assertLoggedInfo(s"${Cyan("4")} mutant(s) generated. Of which ${LightRed("3")} mutant(s) are excluded.")
       .assertNotLoggedWarn("Files to be mutated are found, but no mutations were found in those files.")
@@ -134,7 +135,7 @@ class MutatorTest extends Stryker4sIOSuite with LogMatchers {
     val files = Stream(FileUtil.getResource("fileTests/filledDir/src/main/scala/package/someFile.scala"))
 
     sut
-      .go(files)
+      .go(files.map(FileToMutate.wholeFile))
       .assertLoggedInfo(s"Found ${Cyan("1")} file(s) to be mutated.")
       .assertLoggedInfo(s"${Cyan("0")} mutant(s) generated.")
       .assertLoggedWarn("Files to be mutated are found, but no mutations were found in those files.")
@@ -153,7 +154,7 @@ class MutatorTest extends Stryker4sIOSuite with LogMatchers {
     val files = Stream(FileUtil.getResource("scalaFiles/simpleFile.scala"))
 
     sut
-      .go(files)
+      .go(files.map(FileToMutate.wholeFile))
       .assertLoggedInfo(s"Found ${Cyan("1")} file(s) to be mutated.")
       .assertLoggedInfo(s"${Cyan("4")} mutant(s) generated. Of which ${LightRed("4")} mutant(s) are excluded.")
       .assertLoggedWarn(

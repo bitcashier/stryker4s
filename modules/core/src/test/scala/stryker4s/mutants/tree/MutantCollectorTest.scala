@@ -1,5 +1,6 @@
 package stryker4s.mutants.tree
 
+import stryker4s.model.MutationScope
 import cats.data.NonEmptyVector
 import cats.syntax.either.*
 import cats.syntax.option.*
@@ -44,7 +45,7 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
     val sut = new MutantCollector(new TraverserStub(Term.Name("foo")), matcher)
     val tree = "def bar = 15 > 14".parseDef
 
-    val (_, results) = sut(tree)
+    val (_, results) = sut(tree, MutationScope.WholeFile)
     val onEnterCalled = onEnterCounter.get()
 
     def lengthOfTree(t: Tree): Int = 1 + t.children.map(lengthOfTree(_)).sum
@@ -66,7 +67,7 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
     val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
     val tree = "def bar = 15 > 14".parseStat
 
-    val (ignored, found) = sut(tree)
+    val (ignored, found) = sut(tree, MutationScope.WholeFile)
     assertEquals(ignored, Vector.empty)
     assertEquals(found.size, 1)
   }
@@ -81,7 +82,7 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
 
     val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
 
-    val (ignored, found) = sut(tree)
+    val (ignored, found) = sut(tree, MutationScope.WholeFile)
     assertEquals(found, Map.empty[PlaceableTree, Mutations])
     assertEquals(ignored.map(_._2).distinct, Vector(ClosedByEndMarker: IgnoredMutationReason))
     assertSameElements(
@@ -101,7 +102,7 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
 
     val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
 
-    val (ignored, found) = sut(tree)
+    val (ignored, found) = sut(tree, MutationScope.WholeFile)
     assertEquals(ignored.map(_._2).distinct, Vector(InlineDefinition: IgnoredMutationReason))
     assertSameElements(
       ignored.map(_._1.metadata.mutatorName),
@@ -120,7 +121,7 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
 
     val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
 
-    val (ignored, found) = sut(tree)
+    val (ignored, found) = sut(tree, MutationScope.WholeFile)
     assertEquals(ignored.map(_._2).distinct, Vector(MacroArgument("run"): IgnoredMutationReason))
     assertSameElements(
       ignored.map(_._1.metadata.mutatorName),
@@ -148,7 +149,7 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
 
     val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
 
-    val (ignored, found) = sut(tree)
+    val (ignored, found) = sut(tree, MutationScope.WholeFile)
     val (placement, mutations) = found.loneElement
     assertEquals(placement.tree.syntax, s"Seq($literals)")
     // The `Seq` is 1003 nodes, so the budget holds it 7 times: the original and 6 mutants

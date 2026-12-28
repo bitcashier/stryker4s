@@ -5,7 +5,6 @@ import cats.effect.IO
 import cats.syntax.all.*
 import cats.{Functor, Monoid}
 import fansi.Color
-import fs2.io.file.Path
 import fs2.{Chunk, Pipe, Stream}
 import mutationtesting.{MutantResult, MutantStatus}
 import stryker4s.config.Config
@@ -26,14 +25,14 @@ class Mutator(
   type FoundMutations = Found[IgnoredMutation, Mutations]
   type FoundMutationsWithId = Found[MutantResult, MutantsWithId]
 
-  def go(files: Stream[IO, Path]): IO[(MutantResultsPerFile, Vector[MutatedFile])] = {
+  def go(files: Stream[IO, FileToMutate]): IO[(MutantResultsPerFile, Vector[MutatedFile])] = {
     files
-      // Parse and mutate files
-      .parEvalMap(Config.cpuParallelism)(path =>
-        mutantFinder.parseFile(path).map { source =>
-          val foundMutations = collector(source)
+      // Parse and mutate files, keeping the mutants in the scope `mutate` gives the file
+      .parEvalMap(Config.cpuParallelism)(file =>
+        mutantFinder.parseFile(file.path).map { source =>
+          val foundMutations = collector(source, file.scope)
 
-          (SourceContext(source, path), foundMutations)
+          (SourceContext(source, file.path), foundMutations)
         }
       )
       // Give each mutation a unique id

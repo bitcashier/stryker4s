@@ -13,7 +13,7 @@ import scala.meta.Dialect
   * Defaults are in [[stryker4s.config.source.DefaultsConfigSource]]
   */
 final case class Config(
-    mutate: Seq[String],
+    mutate: Seq[MutateEntry],
     testFilter: Seq[String],
     baseDir: Path,
     reporters: Seq[ReporterType],

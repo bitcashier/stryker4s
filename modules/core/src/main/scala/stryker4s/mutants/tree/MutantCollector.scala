@@ -4,7 +4,7 @@ import cats.Monoid
 import cats.data.NonEmptyVector
 import cats.syntax.all.*
 import stryker4s.extension.TreeExtensions.*
-import stryker4s.model.{IgnoredMutationReason, MutationSwitchTooLarge, PlaceableTree}
+import stryker4s.model.{IgnoredMutationReason, MutationScope, MutationSwitchTooLarge, PlaceableTree}
 import stryker4s.mutants.TreeTraverser
 import stryker4s.mutants.findmutants.MutantMatcher
 
@@ -16,7 +16,10 @@ class MutantCollector(traverser: TreeTraverser, matcher: MutantMatcher) {
     */
   private type Placement = Either[(PlaceableTree, IgnoredMutationReason), PlaceableTree]
 
-  def apply(tree: Tree): (Vector[IgnoredMutation], Map[PlaceableTree, Mutations]) = {
+  /** The mutations in `tree` that `scope` keeps: ignored and placed alike, before the switch budget is spent, so a
+    * mutation left out of the scope takes no place in a switch
+    */
+  def apply(tree: Tree, scope: MutationScope): (Vector[IgnoredMutation], Map[PlaceableTree, Mutations]) = {
 
     // PartialFunction to check if the currently-visiting tree node is a node where we can place mutants
     val canPlaceF: PartialFunction[Tree, Placement] =
@@ -36,7 +39,9 @@ class MutantCollector(traverser: TreeTraverser, matcher: MutantMatcher) {
 
     // Walk through the tree and create a Map of PlaceableTree and Mutants
     val collected: Seq[(PlaceableTree, Either[IgnoredMutations, Mutations])] =
-      tree.collectWithContext(canPlaceF)(onEnterF).reverse
+      tree.collectWithContext(canPlaceF)(onEnterF).reverse.flatMap { case (placement, mutations) =>
+        inScope(mutations, scope).map(placement -> _)
+      }
 
     // IgnoredMutations are grouped by PlaceableTree, but we want all IgnoredMutations per file, which we can do with a combineAll
     val (ignored, found) = Monoid.combineAll(
@@ -55,6 +60,16 @@ class MutantCollector(traverser: TreeTraverser, matcher: MutantMatcher) {
       }
     }
   }
+
+  /** The mutations whose location `scope` includes, or None when it includes none of them */
+  private def inScope(
+      mutations: Either[IgnoredMutations, Mutations],
+      scope: MutationScope
+  ): Option[Either[IgnoredMutations, Mutations]] =
+    mutations.bitraverse(
+      ignored => NonEmptyVector.fromVector(ignored.filter { case (code, _) => scope.includes(code.metadata.location) }),
+      found => NonEmptyVector.fromVector(found.filter(code => scope.includes(code.metadata.location)))
+    )
 
   /** Keeps as many mutations as a switch on `placement` can hold within [[MutantCollector.SwitchSizeBudget]], and
     * ignores the rest. Each mutant repeats the whole placed tree, so the switch grows with the size of the tree times

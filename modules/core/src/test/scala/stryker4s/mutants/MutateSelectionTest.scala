@@ -3,8 +3,9 @@ package stryker4s.mutants
 import cats.effect.IO
 import fs2.io.file.Path
 import mutationtesting.MutantResult
-import stryker4s.config.Config
-import stryker4s.files.GlobFileResolver
+import cats.syntax.all.*
+import stryker4s.config.{Config, MutateEntry}
+import stryker4s.files.GlobMutateFileResolver
 import stryker4s.mutants.findmutants.{MutantFinder, MutantMatcherImpl}
 import stryker4s.mutants.tree.{InstrumenterOptions, MutantCollector, MutantInstrumenter}
 import stryker4s.testkit.{FileUtil, LogMatchers, Stryker4sIOSuite}
@@ -17,13 +18,14 @@ class MutateSelectionTest extends Stryker4sIOSuite with LogMatchers {
   val fixtureDir = FileUtil.getResource("mutateRanges")
 
   def selectedMutants(mutate: Seq[String]): IO[Seq[String]] = {
-    implicit val config: Config = Config.default.copy(baseDir = fixtureDir, mutate = mutate)
+    val entries = mutate.toList.traverse(MutateEntry.parse(_)).valueOr(fail(_))
+    implicit val config: Config = Config.default.copy(baseDir = fixtureDir, mutate = entries)
     val mutator = new Mutator(
       new MutantFinder(),
       new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl()),
       new MutantInstrumenter(InstrumenterOptions.testRunner)
     )
-    mutator.go(GlobFileResolver.forMutate().files).map { case (ignored, mutated) =>
+    mutator.go(GlobMutateFileResolver().files).map { case (ignored, mutated) =>
       val active = mutated.flatMap(file =>
         file.mutants.toVector
           .map(m => describe(file.fileOrigin.toString, m.toMutantResult(mutationtesting.MutantStatus.Pending)))
@@ -78,5 +80,61 @@ class MutateSelectionTest extends Stryker4sIOSuite with LogMatchers {
 
   test("a glob with no range selects the same mutants as before line ranges existed") {
     selectedMutants(Seq("**/main/scala/**.scala")).assertEquals(wholeProject)
+  }
+
+  private val pricing = "src/main/scala/fixture/Pricing.scala"
+  private val account = "src/main/scala/fixture/Account.scala"
+
+  private def onLines(file: String, lines: Int*): Seq[String] =
+    wholeProject.filter(m => m.startsWith(s"$file ") && lines.exists(line => m.startsWith(s"$file $line:")))
+
+  test("a range on a file no glob selects mutates only that file, and only the mutants on its lines") {
+    selectedMutants(Seq(s"$pricing:7-9")).assertEquals(onLines(pricing, 8))
+  }
+
+  test(
+    "a range on a file a glob selects too keeps only that file's mutants in the range, and the glob's other files whole"
+  ) {
+    selectedMutants(Seq("**/main/scala/**.scala", s"$account:6-6"))
+      .assertEquals(onLines(account, 6) ++ wholeProject.filter(_.startsWith(s"$pricing ")))
+  }
+
+  test("an object's fields, whose mutants are static, are kept by a range over them and dropped by one that is not") {
+    selectedMutants(Seq(s"$pricing:4-5")).assertEquals(onLines(pricing, 4, 5)) *>
+      selectedMutants(Seq(s"$pricing:7-12"))
+        .map(_.filter(m => m.startsWith(s"$pricing 4:") || m.startsWith(s"$pricing 5:")))
+        .assertEquals(Seq.empty)
+  }
+
+  test(
+    "a statement of a class body, whose switch is lifted out of the initializer, is kept or dropped by the same rule"
+  ) {
+    selectedMutants(Seq(s"$account:4-4")).assertEquals(onLines(account, 4)) *>
+      selectedMutants(Seq(s"$account:5-8")).assertEquals(onLines(account, 6, 8))
+  }
+
+  test("ignored mutants are kept or dropped by the same rule") {
+    selectedMutants(Seq(s"$pricing:12-12")).assertEquals(onLines(pricing, 12)) *>
+      selectedMutants(Seq(s"$pricing:1-11")).map(_.filter(_.endsWith(" Ignored"))).assertEquals(Seq.empty)
+  }
+
+  test("a range with columns keeps the mutants that overlap it, a mutant reaching into it from outside included") {
+    // Columns count from 0, as in Stryker JS: 8:27-8:28 is the `&&` (the report, counting from 1, has it at 8:28-8:30),
+    // inside the `if` that spans the whole condition
+    selectedMutants(Seq(s"$pricing:8:27-8:28")).assertEquals(
+      Seq(
+        "src/main/scala/fixture/Pricing.scala 8:28-8:30 LogicalOperator || Pending",
+        "src/main/scala/fixture/Pricing.scala 8:9-8:44 ConditionalExpression false Pending",
+        "src/main/scala/fixture/Pricing.scala 8:9-8:44 ConditionalExpression true Pending"
+      )
+    )
+  }
+
+  test("two ranges on one file keep the mutants of either") {
+    selectedMutants(Seq(s"$pricing:4-4", s"$pricing:12-12")).assertEquals(onLines(pricing, 4, 12))
+  }
+
+  test("a `!` glob still leaves out a file a range is given for") {
+    selectedMutants(Seq(s"$pricing:4-4", s"!$pricing")).assertEquals(Seq.empty)
   }
 }

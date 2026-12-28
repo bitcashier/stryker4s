@@ -36,7 +36,7 @@ abstract class Stryker4sRunner(implicit log: Logger) {
     val instrumenter = new MutantInstrumenter(instrumenterOptions)
 
     val stryker4s = new Stryker4s(
-      GlobFileResolver.forMutate(),
+      GlobMutateFileResolver(),
       new Mutator(
         new MutantFinder(),
         new MutantCollector(new TreeTraverserImpl(), resolveMatcher()),

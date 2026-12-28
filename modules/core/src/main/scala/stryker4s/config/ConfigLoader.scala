@@ -48,7 +48,7 @@ private class ConfigLoader[F[_]](source: ConfigSource[F]) extends CirisConfigDec
   ).parMapN(Command.apply)
 
   def config: ConfigValue[F, Config] = (
-    source.mutate,
+    source.mutate.as[Seq[MutateEntry]],
     source.testFilter,
     source.baseDir,
     source.reporters,

@@ -1,5 +1,6 @@
 package stryker4s.mutants
 
+import stryker4s.model.FileToMutate
 import fs2.Stream
 import fs2.io.file.Path
 import munit.Location
@@ -130,7 +131,7 @@ class AddAllMutationsTest extends Stryker4sIOSuite with LogMatchers {
     )
 
     mutator
-      .go(Stream.emit(Path("Foo.scala")))
+      .go(Stream.emit(FileToMutate.wholeFile(Path("Foo.scala"))))
       .asserting { case (ignored, files) =>
         assertEquals(ignored, Map(Path("Foo.scala") -> Vector.empty))
 

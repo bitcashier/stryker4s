@@ -89,5 +89,6 @@ reached the mutant, not the whole file.
 
 ## Not in this design
 
-- Mutating only the files changed since the base: that is the caller's choice of `mutate` globs, and a mutant whose file
-  is unchanged still needs the key above, because what it calls may have changed.
+- Mutating only the files or lines changed since the base: that is the caller's choice of `mutate` entries (globs, and
+  since 1.1.2-bitcashier.10 a file's changed line ranges, `path:10-20`), and a mutant outside them still needs the key
+  above, because what it calls may have changed.

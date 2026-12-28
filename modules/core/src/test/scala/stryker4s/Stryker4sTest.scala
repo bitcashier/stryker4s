@@ -1,7 +1,9 @@
 package stryker4s
 
 import stryker4s.config.Config
-import stryker4s.files.GlobFileResolver
+import fs2.Stream
+import stryker4s.files.{GlobFileResolver, MutateFileResolver}
+import stryker4s.model.FileToMutate
 import stryker4s.mutants.applymutants.ActiveMutationContext
 import stryker4s.mutants.findmutants.{MutantFinder, MutantMatcherImpl}
 import stryker4s.mutants.tree.{InstrumenterOptions, MutantCollector, MutantInstrumenter}
@@ -9,14 +11,16 @@ import stryker4s.mutants.{Mutator, TreeTraverserImpl}
 import stryker4s.run.MutantRunner
 import stryker4s.run.threshold.SuccessStatus
 import stryker4s.testkit.{FileUtil, LogMatchers, Stryker4sIOSuite}
-import stryker4s.testutil.stubs.{ReporterStub, RollbackHandlerStub, TestFileResolver, TestRunnerStub}
+import stryker4s.testutil.stubs.{ReporterStub, RollbackHandlerStub, TestRunnerStub}
 
 class Stryker4sTest extends Stryker4sIOSuite with LogMatchers {
 
   test("should call mutate files and report the results") {
     val file = FileUtil.getResource("scalaFiles/simpleFile.scala")
     val testFiles = Seq(file)
-    val testSourceCollector = new TestFileResolver(testFiles)
+    val testSourceCollector = new MutateFileResolver {
+      def files = Stream.emits(testFiles.map(FileToMutate.wholeFile))
+    }
     val reporterStub = ReporterStub()
     val rollbackHandler = RollbackHandlerStub.alwaysSuccessful()
 
