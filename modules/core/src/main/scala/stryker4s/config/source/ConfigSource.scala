@@ -7,7 +7,7 @@ import ciris.*
 import fansi.Color.*
 import fansi.Str
 import fs2.io.file.{Files, Path}
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType}
+import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType, TimeoutScope}
 import stryker4s.log.Logger
 import sttp.model.Uri
 
@@ -49,6 +49,8 @@ trait ConfigSource[+F[_]] {
 
   def timeout: ConfigValue[F, FiniteDuration]
   def timeoutFactor: ConfigValue[F, Double]
+  def timeoutScope: ConfigValue[F, TimeoutScope]
+  def previousReport: ConfigValue[F, Option[Path]]
   def maxTestRunnerReuse: ConfigValue[F, Option[Int]]
   def legacyTestRunner: ConfigValue[F, Boolean]
   def scalaDialect: ConfigValue[F, Dialect]

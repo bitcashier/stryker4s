@@ -5,7 +5,7 @@ import ciris.*
 import fs2.io.file.Path
 import scopt.{DefaultOParserSetup, OEffect, OParser, OParserBuilder}
 import stryker4s.config.codec.CirisConfigDecoders
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType}
+import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType, TimeoutScope}
 import sttp.model.Uri
 
 import java.nio.file.Path as JPath
@@ -70,6 +70,9 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
 
   override def timeout: ConfigValue[F, FiniteDuration] = parseOpt(opts.timeout)
   override def timeoutFactor: ConfigValue[F, Double] = parseOpt(opts.timeoutFactor)
+  override def timeoutScope: ConfigValue[F, TimeoutScope] = parseOpt(opts.timeoutScope).as[TimeoutScope]
+  override def previousReport: ConfigValue[F, Option[Path]] =
+    parseOpt(opts.previousReport).map(path => Path.fromNioPath(path).some)
 
   override def maxTestRunnerReuse: ConfigValue[F, Option[Int]] = parseOpt(opts.maxTestRunnerReuse).map(_.some)
 
@@ -141,6 +144,14 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
     val timeout = makeOpt[FiniteDuration](_.opt[FiniteDuration]('T', "timeout").text("The timeout for a test run."))
     val timeoutFactor =
       makeOpt[Double](_.opt[Double]('F', "timeout-factor").text("The factor to multiply the timeout with."))
+    val timeoutScope = makeOpt[String](
+      _.opt[String]("timeout-scope")
+        .text("What a mutant's timeout is measured from: per-mutant (its covering tests' time, the default) or global.")
+    )
+    val previousReport = makeOpt[JPath](
+      _.opt[JPath]("previous-report")
+        .text("A JSON report of an earlier run: a mutant it says was killed runs its killing test first.")
+    )
 
     val maxTestRunnerReuse =
       makeOpt[Int](_.opt[Int]("max-test-runner-reuse").text("The maximum amount of times a test runner can be reused."))
@@ -192,6 +203,8 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
             asAnyP(dashboardModule),
             asAnyP(timeout),
             asAnyP(timeoutFactor),
+            asAnyP(timeoutScope),
+            asAnyP(previousReport),
             asAnyP(maxTestRunnerReuse),
             asAnyP(legacyTestRunner),
             asAnyP(scalaDialect),

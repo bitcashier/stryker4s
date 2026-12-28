@@ -7,7 +7,7 @@ import com.typesafe.config.ConfigFactory
 import fansi.Underlined
 import fs2.io.file.{Files, Path}
 import stryker4s.config.codec.{CirisConfigDecoders, Hocon, HoconConfigDecoders}
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType}
+import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType, TimeoutScope}
 import stryker4s.log.Logger
 import sttp.model.Uri
 
@@ -59,6 +59,10 @@ class FileConfigSource[F[_]](h: ConfigValue[F, Hocon.HoconAt])
   override def timeout: ConfigValue[F, FiniteDuration] = read("timeout").as[FiniteDuration]
 
   override def timeoutFactor: ConfigValue[F, Double] = read("timeout-factor").as[Double]
+
+  override def timeoutScope: ConfigValue[F, TimeoutScope] = read("timeout-scope").as[TimeoutScope]
+
+  override def previousReport: ConfigValue[F, Option[Path]] = read("previous-report").as[Path].map(_.some)
 
   override def maxTestRunnerReuse: ConfigValue[F, Option[Int]] =
     read("max-test-runner-reuse").as[Int].map(_.some)

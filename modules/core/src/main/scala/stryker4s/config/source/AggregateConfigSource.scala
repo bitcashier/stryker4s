@@ -7,7 +7,7 @@ import ciris.*
 import fansi.Color
 import fs2.io.file.Path
 import stryker4s.config.codec.CirisConfigDecoders
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType}
+import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType, TimeoutScope}
 import stryker4s.log.Logger
 import sttp.model.Uri
 
@@ -50,6 +50,8 @@ class AggregateConfigSource[F[_]: Sync](sources: NonEmptyList[ConfigSource[F]])(
   override def timeout: ConfigValue[F, FiniteDuration] = loadAndLog(_.timeout)
 
   override def timeoutFactor: ConfigValue[F, Double] = loadAndLog(_.timeoutFactor)
+  override def timeoutScope: ConfigValue[F, TimeoutScope] = loadAndLog(_.timeoutScope)
+  override def previousReport: ConfigValue[F, Option[Path]] = loadAndLog(_.previousReport)
 
   override def maxTestRunnerReuse: ConfigValue[F, Option[Int]] = loadAndLog(_.maxTestRunnerReuse)
 

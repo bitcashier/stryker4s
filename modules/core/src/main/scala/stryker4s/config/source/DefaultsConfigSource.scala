@@ -64,6 +64,10 @@ class DefaultsConfigSource[F[_]]() extends ConfigSource[F] {
 
   override def timeoutFactor: ConfigValue[F, Double] = ConfigValue.default(1.5)
 
+  override def timeoutScope: ConfigValue[F, TimeoutScope] = ConfigValue.default(TimeoutScope.PerMutant)
+
+  override def previousReport: ConfigValue[F, Option[Path]] = ConfigValue.default(none)
+
   override def maxTestRunnerReuse: ConfigValue[F, Option[Int]] = ConfigValue.default(none)
 
   override def legacyTestRunner: ConfigValue[F, Boolean] = ConfigValue.default(false)

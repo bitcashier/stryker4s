@@ -32,6 +32,11 @@ private class ConfigLoader[F[_]](source: ConfigSource[F]) extends CirisConfigDec
     source.debugDebugTestRunner
   ).parMapN(DebugOptions.apply)
 
+  def mutantRun: ConfigValue[F, MutantRunOptions] = (
+    source.timeoutScope,
+    source.previousReport
+  ).parMapN(MutantRunOptions.apply)
+
   def testRunner: ConfigValue[F, Command] = (
     source.testRunnerCommand,
     source.testRunnerArgs
@@ -49,6 +54,7 @@ private class ConfigLoader[F[_]](source: ConfigSource[F]) extends CirisConfigDec
     dashboard,
     source.timeout,
     source.timeoutFactor,
+    mutantRun,
     source.maxTestRunnerReuse,
     source.legacyTestRunner,
     source.scalaDialect,

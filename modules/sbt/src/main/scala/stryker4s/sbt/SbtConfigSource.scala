@@ -6,7 +6,7 @@ import fs2.io.file.Path
 import sbt.Def
 import stryker4s.config.codec.CirisConfigDecoders
 import stryker4s.config.source.ConfigSource
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType}
+import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType, TimeoutScope}
 import sttp.model.Uri
 
 import scala.concurrent.duration.FiniteDuration
@@ -118,6 +118,16 @@ object SbtConfigSource {
         strykerTimeoutFactor.?.value,
         strykerTimeoutFactor.key.label
       )
+
+      override def timeoutScope: ConfigValue[F, TimeoutScope] = sbtSetting(
+        strykerTimeoutScope.?.value,
+        strykerTimeoutScope.key.label
+      ).as[TimeoutScope]
+
+      override def previousReport: ConfigValue[F, Option[Path]] = sbtSetting(
+        strykerPreviousReport.?.value,
+        strykerPreviousReport.key.label
+      ).map(f => Path.fromNioPath(f.toPath.toAbsolutePath()).some)
 
       override def maxTestRunnerReuse: ConfigValue[F, Option[Int]] = sbtSetting(
         strykerMaxTestRunnerReuse.?.value,

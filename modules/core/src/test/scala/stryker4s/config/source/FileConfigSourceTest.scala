@@ -6,7 +6,7 @@ import ciris.ConfigValue
 import fansi.Underlined
 import fs2.io.file.Path
 import stryker4s.config.codec.Hocon
-import stryker4s.config.{ExcludedMutation, Html, MutationScoreOnly}
+import stryker4s.config.{ExcludedMutation, Html, MutationScoreOnly, TimeoutScope}
 import stryker4s.testkit.{FileUtil, LogMatchers, Stryker4sIOSuite}
 import stryker4s.testutil.ExampleConfigs
 import sttp.client4.UriContext
@@ -29,6 +29,8 @@ class FileConfigSourceTest extends Stryker4sIOSuite with LogMatchers {
       config.thresholdsLow.load.assertEquals(65) *>
       config.thresholdsBreak.load.assertEquals(10) *>
       config.timeoutFactor.load.assertEquals(2.5) *>
+      config.timeoutScope.load.assertEquals(TimeoutScope.Global) *>
+      config.previousReport.load.assertEquals(Path("target/previous/report.json").some) *>
       config.timeout.load.assertEquals(5.5.seconds) *>
       config.maxTestRunnerReuse.load.assertEquals(15.some) *>
       config.legacyTestRunner.load.assertEquals(true) *>

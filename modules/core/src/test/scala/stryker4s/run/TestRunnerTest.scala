@@ -4,7 +4,7 @@ import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.syntax.all.*
 import fansi.Color.*
 import mutationtesting.{MutantResult, MutantStatus}
-import stryker4s.config.Config
+import stryker4s.config.{Config, TimeoutScope}
 import stryker4s.extension.DurationExtensions.HumanReadableExtension
 import stryker4s.model.{
   InitialTestRunCoverageReport,
@@ -111,6 +111,60 @@ class TestRunnerTest extends Stryker4sIOSuite with LogMatchers with TestData {
       assertEquals(result, mutant.toMutantResult(MutantStatus.Killed))
       assertNotLoggedDebug(s"Mutant ${mutant.id} timed out after")
     }
+  }
+
+  test("timeoutRunner runMutant times a process's later mutants out after their covering test files' time") {
+    implicit val config: Config = Config.default.copy(timeout = 50.millis)
+    val mutant = createMutant
+    val fastTests = Seq(TestFile("FastSpec", Seq.empty, Some(1.millisecond)))
+    val op = for {
+      timeout <- Deferred[IO, FiniteDuration]
+      _ <- timeout.complete(10.seconds)
+      sut = TestRunner.timeoutRunner(timeout, timeoutRunner(200.milliseconds, mutant))
+      results <- sut.use(runner => runner.runMutant(mutant, fastTests).product(runner.runMutant(mutant, fastTests)))
+    } yield results
+
+    op.asserting { case (first, second) =>
+      // A new process's first mutant loads classes: the global timeout
+      assertEquals(first.status, MutantStatus.Killed)
+      assertEquals(second.status, MutantStatus.Timeout)
+    }
+  }
+
+  test("mutantTimeout is the timeout of the covering test files' time") {
+    val tests = Seq(TestFile("ASpec", Seq.empty, Some(2.seconds)), TestFile("BSpec", Seq.empty, Some(1.second)))
+
+    assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = true), (3.seconds * 1.5) + config.timeout)
+  }
+
+  test("mutantTimeout is never more than the global timeout") {
+    val tests = Seq(TestFile("SlowSpec", Seq.empty, Some(100.seconds)))
+
+    assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = true), 60.seconds)
+  }
+
+  test("mutantTimeout is the global timeout for a process's first mutant") {
+    val tests = Seq(TestFile("ASpec", Seq.empty, Some(1.second)))
+
+    assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = false), 60.seconds)
+  }
+
+  test("mutantTimeout is the global timeout when a covering test file has no time") {
+    val tests = Seq(TestFile("ASpec", Seq.empty, Some(1.second)), TestFile("BSpec", Seq.empty, None))
+
+    assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = true), 60.seconds)
+  }
+
+  test("mutantTimeout is the global timeout when no covering test file is named") {
+    assertEquals(TestRunner.mutantTimeout(60.seconds, Seq.empty, warm = true), 60.seconds)
+  }
+
+  test("mutantTimeout is the global timeout with the global timeout scope") {
+    implicit val config: Config =
+      Config.default.copy(mutantRun = Config.default.mutantRun.copy(timeoutScope = TimeoutScope.Global))
+    val tests = Seq(TestFile("ASpec", Seq.empty, Some(1.second)))
+
+    assertEquals(TestRunner.mutantTimeout(60.seconds, tests, warm = true), 60.seconds)
   }
 
   test("retryRunner should retry after a first attempt fails") {

@@ -35,6 +35,15 @@ trait CirisConfigDecoders {
     }
   }
 
+  implicit def timeoutScopeDecoder: ConfigDecoder[String, TimeoutScope] =
+    ConfigDecoder[String].mapOption("timeout-scope") {
+      _.toLowerCase match {
+        case "global"     => TimeoutScope.Global.some
+        case "per-mutant" => TimeoutScope.PerMutant.some
+        case _            => none
+      }
+    }
+
   implicit def dashboardReportTypeDecoder: ConfigDecoder[String, DashboardReportType] =
     ConfigDecoder[String].mapOption("dashboard.reportType") {
       _.toLowerCase.replace("-", "") match {

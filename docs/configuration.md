@@ -286,10 +286,37 @@ To calculate the actual timeout in milliseconds the following formula is used:
 timeoutForTestRun = netTime * timeoutFactor + timeout
 ```
 
-`netTime` is calculated during the initial test run. The result is logged on `info` level. For example: `Timeout set to 5600ms (net 400 milliseconds)`
+`netTime` is calculated during the initial test run. The result is logged on `info` level. For example: `Timeout set to 5600ms (net 400 milliseconds)`. With the default [timeout-scope](#timeout-scope-string) `per-mutant`, that global timeout is the most a mutant gets: its own `netTime` is the time its covering test files took in the initial test run.
 
 With `timeout-factor` you can configure the allowed deviation relative to the time of a normal test run. Tweak this if you notice that mutants are prone to creating slower code, but not infinite loops.
 `timeout` lets you configure an absolute deviation. Use it if you run Stryker on a busy machine and you need to wait longer to make sure that the code indeed entered an infinite loop. It can be configured using a number of milliseconds (`5000`) or a duration string (`5s`, `5000ms`)
+
+### `timeout-scope` (`String`)
+
+**Config file:** `timeout-scope: global`  
+**Sbt:** `strykerTimeoutScope := "global"`  
+**CLI:** `--timeout-scope global`  
+**Default value:** `per-mutant`  
+**Since:** `v1.1.2-bitcashier.8` (the bitcashier fork)
+
+What a mutant's `netTime` (see [timeout](#timeout-finiteduration)) is:
+
+- `per-mutant`: the time the mutant's covering test files took in the initial test run, so a mutant covered by a few fast test files times out after seconds, not after the whole test suite's time. It is never more than the global timeout below. A test-runner process's first mutant gets the global timeout (the process loads the classes its first tests touch), and so does a mutant covered by a test file the initial test run did not time (a test runner of an older version).
+- `global`: the whole initial test run's time, the same for every mutant (the behaviour before this setting).
+
+A mutant that is slower than its own timeout but would have finished within the global one is reported as `Timeout`, not `Killed` or `Survived`. Use `global` if your tests' time varies a lot between runs.
+
+### `previous-report` (`Path`)
+
+**Config file:** `previous-report: "target/previous/report.json"`  
+**Sbt:** `strykerPreviousReport := file("target/previous/report.json")`  
+**CLI:** `--previous-report target/previous/report.json`  
+**Default value:** none  
+**Since:** `v1.1.2-bitcashier.8` (the bitcashier fork)
+
+A JSON report (the `json` reporter's `report.json`) of an earlier run. A mutant it says was killed runs the test files that killed it first, before its other covering test files. A file that is not there is skipped with a message (a first run has none); one that does not parse fails the run.
+
+The covering test files of every mutant run in this order: the previous report's killers, then the test files that killed the most mutants so far in this run, then the fastest first by their time in the initial test run. A mutant's test run stops at the first test file that fails, so this order decides which test file kills it first, and `killedBy` in the report names the tests of that test file. It does not change whether a mutant is killed, as long as test files do not depend on each other.
 
 ### `max-test-runner-reuse` (`Int`)
 

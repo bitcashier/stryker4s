@@ -24,6 +24,7 @@ final case class Config(
     dashboard: DashboardOptions,
     timeout: FiniteDuration,
     timeoutFactor: Double,
+    mutantRun: MutantRunOptions,
     maxTestRunnerReuse: Option[Int],
     legacyTestRunner: Boolean,
     scalaDialect: Dialect,

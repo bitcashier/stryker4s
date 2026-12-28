@@ -6,7 +6,15 @@ import cats.syntax.all.*
 import fansi.Color
 import fs2.io.file.{Files, Path}
 import fs2.{Pipe, Stream}
-import mutationtesting.{MutantResult, MutantStatus, TestDefinition, TestFile, TestFileDefinitionDictionary}
+import io.circe.Json
+import mutationtesting.{
+  MutantResult,
+  MutantStatus,
+  MutationTestResult,
+  TestDefinition,
+  TestFile,
+  TestFileDefinitionDictionary
+}
 import stryker4s.config.Config
 import stryker4s.exception.{InitialTestRunFailedException, UnableToFixCompilerErrorsException}
 import stryker4s.extension.DurationExtensions.*
@@ -28,17 +36,22 @@ class MutantRunner(
 )(implicit config: Config, log: Logger) {
 
   def apply(mutatedFiles: Vector[MutatedFile]): IO[RunResult] =
-    runRollingBack(mutatedFiles)
-      // Failed at removing the non-compiling mutants
-      .leftMap(UnableToFixCompilerErrorsException(_))
-      .rethrowT
+    CoveringTestOrder.readPreviousReport(config.mutantRun.previousReport).flatMap { previousReport =>
+      runRollingBack(mutatedFiles, previousReport)
+        // Failed at removing the non-compiling mutants
+        .leftMap(UnableToFixCompilerErrorsException(_))
+        .rethrowT
+    }
 
   /** Runs the mutants. On compile errors, the mutants that caused them are removed and it runs again, as often as it
     * takes: a compiler reports some errors only once the earlier ones are gone (a macro expands only after the code
     * around it type checks). Every round removes at least one mutant or gives up, so it ends.
     */
-  private def runRollingBack(mutatedFiles: Vector[MutatedFile]): EitherT[IO, NonEmptyList[CompilerErrMsg], RunResult] =
-    EitherT(run(mutatedFiles))
+  private def runRollingBack(
+      mutatedFiles: Vector[MutatedFile],
+      previousReport: Option[MutationTestResult[Json]]
+  ): EitherT[IO, NonEmptyList[CompilerErrMsg], RunResult] =
+    EitherT(run(mutatedFiles, previousReport))
       // Handle compile errors and run again
       .leftFlatMap { errors =>
         log.info(s"Attempting to remove ${errors.size} mutant(s) that gave a compile error...")
@@ -47,18 +60,23 @@ class MutantRunner(
           .ensure(errors)(_.compileErrors.values.exists(_.nonEmpty))
           .flatMap { case RollbackResult(newFiles, rollbackedMutants) =>
             // Combine the results of the run with the results of the rollbacked mutants
-            runRollingBack(newFiles.toVector).map(r => r.copy(results = r.results.alignCombine(rollbackedMutants)))
+            runRollingBack(newFiles.toVector, previousReport)
+              .map(r => r.copy(results = r.results.alignCombine(rollbackedMutants)))
           }
       }
 
-  def run(mutatedFiles: Seq[MutatedFile]): IO[Either[NonEmptyList[CompilerErrMsg], RunResult]] = {
+  def run(
+      mutatedFiles: Seq[MutatedFile],
+      previousReport: Option[MutationTestResult[Json]] = none
+  ): IO[Either[NonEmptyList[CompilerErrMsg], RunResult]] = {
     prepareEnv(mutatedFiles).use { path =>
       createTestRunnerPool(path).traverse {
         _.use { testRunnerPool =>
           for {
             initialTestRunResult <- testRunnerPool.loan.use(testrunner => initialTestRun(testrunner))
             testFiles = createTestFileDictionary(initialTestRunResult)
-            t <- runMutants(mutatedFiles, testRunnerPool, initialTestRunResult).timed
+            testOrder <- CoveringTestOrder(previousReport)
+            t <- runMutants(mutatedFiles, testRunnerPool, initialTestRunResult, testOrder).timed
             (duration, results) = t
           } yield RunResult(results, testFiles, duration)
         }
@@ -150,7 +168,8 @@ class MutantRunner(
   private def runMutants(
       mutatedFiles: Seq[MutatedFile],
       testRunnerPool: TestRunnerPool,
-      coverageExclusions: InitialTestRunResult
+      coverageExclusions: InitialTestRunResult,
+      testOrder: CoveringTestOrder
   ): IO[MutantResultsPerFile] = {
     val allMutants = mutatedFiles.flatMap(m => m.mutants.toVector.map(m.fileOrigin -> _))
 
@@ -196,14 +215,19 @@ class MutantRunner(
       .emits(testableMutants)
       .through(testRunnerPool.run { case (testRunner, (path, mutant)) =>
         val coverageForMutant = coverageExclusions.coveredMutants.getOrElse(mutant.id, Seq.empty)
-        IO(
-          log.debug {
-            val metadata = mutant.mutatedCode.metadata
-            s"Running mutant ${mutant.id.value} (${metadata.mutatorName} at ${metadata.location.show})"
-          }
-        ) *>
-          testRunner.runMutant(mutant, coverageForMutant).timed.flatMap { case (duration, result) =>
-            IO(log.debug(s"Mutant ${mutant.id} tested in ${duration.toHumanReadable}")).as(path -> result)
+        val metadata = mutant.mutatedCode.metadata
+        val key = MutantKey(
+          path.relativePath.toString.replace('\\', '/'),
+          metadata.mutatorName,
+          metadata.replacement,
+          metadata.location
+        )
+        IO(log.debug(s"Running mutant ${mutant.id.value} (${metadata.mutatorName} at ${metadata.location.show})")) *>
+          testOrder.order(key, coverageForMutant).flatMap { orderedCoverage =>
+            testRunner.runMutant(mutant, orderedCoverage).timed.flatMap { case (duration, result) =>
+              IO(log.debug(s"Mutant ${mutant.id} tested in ${duration.toHumanReadable}")) *>
+                testOrder.recordKill(result, orderedCoverage).as(path -> result)
+            }
           }
       })
       .observe(in => in.as(MutantTestedEvent(totalTestableMutants)).through(reporter.mutantTested))
