@@ -12,7 +12,7 @@ import stryker4s.testrunner.api.{Request, RequestMessage, Response, ResponseMess
 
 import java.net.SocketException
 
-sealed trait TestRunnerConnection {
+trait TestRunnerConnection {
   def sendMessage(request: Request): IO[Response]
 }
 

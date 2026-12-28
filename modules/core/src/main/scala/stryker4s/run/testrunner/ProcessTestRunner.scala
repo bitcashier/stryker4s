@@ -68,38 +68,60 @@ class ProcessTestRunner(testProcess: TestRunnerConnection) extends TestRunner {
       )
       .map(_.mkString_("\n\n"))
 
-  /** Initial test-run is done twice. This allows us to collect coverage data while filtering out 'static' mutants.
-    * Mutants are considered static if they are initialized only once. This means the value cannot be changed using
-    * mutation switching. For example, a `val a = 2` inside an `object` is considered static.
+  /** The initial test run runs the tests twice, to collect coverage and to find the 'static' mutants among the covered
+    * ones. A mutant is static if it is initialized only once, so mutation switching can not change it: a `val a = 2`
+    * inside an `object`, for example. The first run collects the coverage and times each test file. The second runs
+    * again in the same process, where a static mutant's code is not run again: a mutant the first run covered and the
+    * second did not is static.
     *
-    * In the first initial test-run, coverage data is collected. When running the second time any static mutants will
-    * not have coverage because their code will not be executed a second time, so we can filter those out.
+    * The second run runs only the test files that covered a mutant in the first, and is left out when none did: a test
+    * file that covered no mutant runs the same code again, so it covers none in the second run either and can not tell
+    * a mutant from a static one. That assumes a test file does not depend on which test files ran before it, the
+    * assumption a mutant's test run already makes, as it runs only the test files that cover the mutant.
     *
     * @see
     *   https://github.com/stryker-mutator/stryker4s/pull/565#issuecomment-688438699
     */
-  override def initialTestRun(): IO[InitialTestRunResult] = {
-    val initialTestRun = testProcess.sendMessage(StartInitialTestRun())
+  override def initialTestRun(): IO[InitialTestRunResult] =
+    initialTestRunOf(Seq.empty).flatMap { firstRun =>
+      val firstCoverage = CoverageReport(firstRun.coverageTestNameMap)
+      val coveringTestFiles = ProcessTestRunner.coveringTestFileNames(firstRun.coverageTestNameMap)
+      val secondRun =
+        if (coveringTestFiles.isEmpty) IO.pure(none[CoverageTestRunResult])
+        else initialTestRunOf(coveringTestFiles).map(_.some)
 
-    initialTestRun.map2(initialTestRun) {
-      case (firstRun: CoverageTestRunResult, secondRun: CoverageTestRunResult) =>
-        val averageDuration = (firstRun.duration + secondRun.duration) / 2
-
+      secondRun.map { secondRun =>
         InitialTestRunCoverageReport(
-          firstRun.isSuccessful && secondRun.isSuccessful,
-          CoverageReport(firstRun.coverageTestNameMap),
-          CoverageReport(secondRun.coverageTestNameMap),
-          averageDuration,
+          firstRun.isSuccessful && secondRun.forall(_.isSuccessful),
+          firstCoverage,
+          secondRun.fold(CoverageReport.empty)(run => CoverageReport(run.coverageTestNameMap)),
+          firstRun.duration,
           firstRun.coverageTestNameMap.testFiles.values.toSeq,
-          (firstRun.failedTests ++ secondRun.failedTests).distinct
+          (firstRun.failedTests ++ secondRun.toList.flatMap(_.failedTests)).distinct
         )
-      case x => throw new MatchError(x)
+      }
     }
-  }
+
+  private def initialTestRunOf(testFileNames: Seq[String]): IO[CoverageTestRunResult] =
+    testProcess.sendMessage(StartInitialTestRun(testFileNames)).flatMap {
+      case result: CoverageTestRunResult => IO.pure(result)
+      case other                         => IO.raiseError(new MatchError(other))
+    }
 }
 
 object ProcessTestRunner {
   private val classPathSeparator = java.io.File.pathSeparator
+
+  /** The names of the test files that covered at least one mutant, in the order they were first reported */
+  def coveringTestFileNames(coverage: CoverageTestNameMap): Seq[String] =
+    coverage.testsByMutant.values
+      .flatMap(_.testFileIds)
+      .toSeq
+      .distinct
+      .sortBy(_.value)
+      .flatMap(coverage.testFiles.get)
+      .map(_.fullyQualifiedName)
+      .distinct
 
   /** Create a [[ProcessTestRunner]], wrapped with timeout, max-reuse and retry handling.
     */
