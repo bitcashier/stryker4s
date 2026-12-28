@@ -95,7 +95,10 @@ object Settings {
     libraryDependencies ++= Seq(
       Dependencies.testInterface,
       Dependencies.test.munit % Test
-    )
+    ),
+    // The coverage the tests collect is one global object (package object `stryker4s`): two suites collecting at once
+    // see each other's test files
+    Test / parallelExecution := false
   )
 
   lazy val testRunnerApiSettings: Seq[Setting[?]] = Seq(
