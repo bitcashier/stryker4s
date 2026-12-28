@@ -1,5 +1,6 @@
 package stryker4s.config.codec
 
+import cats.syntax.option.*
 import fs2.io.file.Path
 import io.circe.Encoder
 import stryker4s.config.{Config, *}
@@ -12,7 +13,7 @@ import scala.meta.Dialect
   */
 trait CirceConfigEncoder {
   implicit def configEncoder: Encoder[Config] = Encoder
-    .forProduct14(
+    .forProduct15(
       "mutate",
       "test-filter",
       "base-dir",
@@ -26,7 +27,8 @@ trait CirceConfigEncoder {
       "max-test-runner-reuse",
       "legacy-test-runner",
       "scala-dialect",
-      "debug"
+      "debug",
+      "mutation-level"
     )((c: Config) =>
       (
         c.mutate,
@@ -42,10 +44,19 @@ trait CirceConfigEncoder {
         c.maxTestRunnerReuse,
         c.legacyTestRunner,
         c.scalaDialect,
-        c.debug
+        c.debug,
+        methodLevelOnly(c.mutation.level)
       )
     )
     .mapJson(_.deepDropNullValues)
+
+  /** Only a `method` level run says so in the report (its score is not the mutation score); the default `operator`
+    * level leaves the report as it was before the setting existed
+    */
+  private def methodLevelOnly(level: MutationLevel): Option[String] = level match {
+    case MutationLevel.Operator => none
+    case MutationLevel.Method   => "method".some
+  }
 
   implicit def pathEncoder: Encoder[Path] = Encoder[String].contramap(_.toString)
   implicit def reporterTypeEncoder: Encoder[ReporterType] = Encoder[String].contramap(_.toString.toLowerCase)

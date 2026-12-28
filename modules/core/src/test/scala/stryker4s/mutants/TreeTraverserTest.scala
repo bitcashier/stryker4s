@@ -170,7 +170,8 @@ class TreeTraverserTest extends Stryker4sSuite with LogMatchers {
                                    |""".stripMargin)
     val traverser = {
       // Shadows the suite's config
-      implicit val config: Config = Config.default.copy(macroCalls = Seq("translate"))
+      implicit val config: Config =
+        Config.default.copy(mutation = Config.default.mutation.copy(macroCalls = Seq("translate")))
       new TreeTraverserImpl()
     }
 

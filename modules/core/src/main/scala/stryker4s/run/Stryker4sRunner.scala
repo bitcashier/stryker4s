@@ -9,7 +9,7 @@ import stryker4s.config.source.ConfigSource
 import stryker4s.files.*
 import stryker4s.log.{Logger, SttpLogWrapper}
 import stryker4s.model.CompilerErrMsg
-import stryker4s.mutants.findmutants.{MutantFinder, MutantMatcherImpl}
+import stryker4s.mutants.findmutants.{MethodBodyMatcher, MutantFinder, MutantMatcher, MutantMatcherImpl}
 import stryker4s.mutants.tree.{InstrumenterOptions, MutantCollector, MutantInstrumenter}
 import stryker4s.mutants.{Mutator, TreeTraverserImpl}
 import stryker4s.report.*
@@ -39,7 +39,7 @@ abstract class Stryker4sRunner(implicit log: Logger) {
       GlobFileResolver.forMutate(),
       new Mutator(
         new MutantFinder(),
-        new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl()),
+        new MutantCollector(new TreeTraverserImpl(), resolveMatcher()),
         instrumenter
       ),
       new MutantRunner(
@@ -52,6 +52,11 @@ abstract class Stryker4sRunner(implicit log: Logger) {
     )
 
     stryker4s.run()
+  }
+
+  private def resolveMatcher()(implicit config: Config): MutantMatcher = config.mutation.level match {
+    case MutationLevel.Operator => new MutantMatcherImpl()
+    case MutationLevel.Method   => new MethodBodyMatcher()
   }
 
   private def resolveReporters()(implicit config: Config): List[Reporter] =

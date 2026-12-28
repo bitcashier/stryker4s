@@ -3,7 +3,7 @@ package stryker4s.mutants
 import fansi.Color.*
 import fs2.Stream
 import stryker4s.config.{Config, ExcludedMutation}
-import stryker4s.mutants.findmutants.{MutantFinder, MutantMatcherImpl}
+import stryker4s.mutants.findmutants.{MethodBodyMatcher, MutantFinder, MutantMatcherImpl}
 import stryker4s.mutants.tree.{InstrumenterOptions, MutantCollector, MutantInstrumenter}
 import stryker4s.testkit.{FileUtil, LogMatchers, Stryker4sIOSuite}
 
@@ -47,6 +47,44 @@ class MutatorTest extends Stryker4sIOSuite with LogMatchers {
           |}""".stripMargin.parse[Source].get
 
       assertEquals(result.loneElement.mutatedSource, expected)
+    }
+  }
+
+  test("run at mutation level method should switch each method's body for the defaults of its result type") {
+    val methodLevel = new Mutator(
+      new MutantFinder(),
+      new MutantCollector(new TreeTraverserImpl(), new MethodBodyMatcher()),
+      new MutantInstrumenter(InstrumenterOptions.testRunner)
+    )
+    val files = Stream(FileUtil.getResource("scalaFiles/methodLevelFile.scala"))
+
+    methodLevel.go(files).asserting { case (ignored, result) =>
+      // `bar` declares no result type, so it is skipped (as ignored, which takes the file's first id), and the
+      // operators in it are not mutated
+      val expected =
+        """object Foo {
+          |  def isAdult(age: Int): Boolean = _root_.stryker4s.activeMutation match {
+          |    case 1 =>
+          |      false
+          |    case 2 =>
+          |      true
+          |    case _ =>
+          |      _root_.stryker4s.coverage.coverMutant(1)
+          |      _root_.stryker4s.coverage.coverMutant(2)
+          |      age >= 18
+          |  }
+          |  def name: String = _root_.stryker4s.activeMutation match {
+          |    case 3 =>
+          |      ""
+          |    case _ =>
+          |      _root_.stryker4s.coverage.coverMutant(3)
+          |      s"foo"
+          |  }
+          |  def bar = 15 > 14
+          |}""".stripMargin.parse[Source].get
+
+      assertEquals(result.loneElement.mutatedSource, expected)
+      assertEquals(ignored.values.flatten.map(_.mutatorName).toSeq, Seq("MethodBody"))
     }
   }
 

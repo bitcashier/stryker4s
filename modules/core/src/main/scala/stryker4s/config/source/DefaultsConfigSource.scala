@@ -68,6 +68,8 @@ class DefaultsConfigSource[F[_]]() extends ConfigSource[F] {
 
   override def previousReport: ConfigValue[F, Option[Path]] = ConfigValue.default(none)
 
+  override def mutationLevel: ConfigValue[F, MutationLevel] = ConfigValue.default(MutationLevel.Operator)
+
   override def maxTestRunnerReuse: ConfigValue[F, Option[Int]] = ConfigValue.default(none)
 
   override def legacyTestRunner: ConfigValue[F, Boolean] = ConfigValue.default(false)

@@ -5,7 +5,7 @@ import ciris.{ConfigKey, ConfigValue}
 import fs2.io.file.Path
 import stryker4s.config.codec.CirisConfigDecoders
 import stryker4s.config.source.ConfigSource
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType, TimeoutScope}
+import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, MutationLevel, ReporterType, TimeoutScope}
 import sttp.model.Uri
 
 import scala.concurrent.duration.FiniteDuration
@@ -98,6 +98,8 @@ class MillConfigSource[F[_]](
   override def timeoutScope: ConfigValue[F, TimeoutScope] = notSupported
 
   override def previousReport: ConfigValue[F, Option[Path]] = notSupported
+
+  override def mutationLevel: ConfigValue[F, MutationLevel] = notSupported
 
   override def maxTestRunnerReuse: ConfigValue[F, Option[Int]] =
     millValue(maxTestRunnerReuseValue, "strykerMaxTestRunnerReuse").map(_.some)

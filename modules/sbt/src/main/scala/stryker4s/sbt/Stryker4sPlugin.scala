@@ -63,6 +63,9 @@ object Stryker4sPlugin extends AutoPlugin {
     )
     val strykerPreviousReport =
       settingKey[File]("A JSON report of an earlier run: a mutant it says was killed runs its killing test first")
+    val strykerMutationLevel = settingKey[String](
+      "What a mutant changes: operator (one operator or expression, the default) or method (a whole method body, replaced by a default of its result type: a cheap first pass for pseudo-tested methods, not the operator run)"
+    )
     val strykerMaxTestRunnerReuse = settingKey[Int]("Restart the testrunner after every `n` runs.")
     val strykerLegacyTestRunner = settingKey[Boolean]("Use the legacy test runner (not recommended)")
     val strykerScalaDialect = taskKey[Dialect]("Dialect for parsing Scala files")

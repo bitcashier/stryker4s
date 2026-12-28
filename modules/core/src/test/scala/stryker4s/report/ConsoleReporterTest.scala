@@ -3,7 +3,7 @@ package stryker4s.report
 import fansi.Color.*
 import fs2.Stream
 import mutationtesting.*
-import stryker4s.config.Config
+import stryker4s.config.{Config, MutationLevel}
 import stryker4s.testkit.{LogMatchers, Stryker4sIOSuite}
 
 import scala.concurrent.duration.*
@@ -289,6 +289,37 @@ class ConsoleReporterTest extends Stryker4sIOSuite with LogMatchers {
     )
   )
   val metricsWithNoCoverage = Metrics.calculateMetrics(reportWithNoCoverage)
+
+  test(
+    "reportFinishedRun should say a method-level run is not the operator run, with its methods mutated and skipped"
+  ) {
+    implicit val config: Config = Config.default.copy(
+      mutation = Config.default.mutation.copy(level = MutationLevel.Method),
+      thresholds = stryker4s.config.Thresholds(break = 48, low = 49, high = 50)
+    )
+    val sut = new ConsoleReporter()
+    val body = Location(Position(1, 1), Position(1, 3))
+    val results = MutationTestResult(
+      thresholds = mutationtesting.Thresholds(80, 60),
+      files = Map(
+        "stryker4s.scala" -> FileResult(
+          source = "a > b",
+          mutants = Seq(
+            // A Boolean method: two mutants on one body
+            MutantResult("0", "MethodBody", "false", body, MutantStatus.Killed),
+            MutantResult("1", "MethodBody", "true", body, MutantStatus.Survived),
+            MutantResult("2", "MethodBody", "", Location(Position(2, 1), Position(2, 3)), MutantStatus.Ignored)
+          )
+        )
+      )
+    )
+    sut
+      .onRunFinished(FinishedRunEvent(results, Metrics.calculateMetrics(results), 15.seconds, config.baseDir))
+      .assertLoggedWarn(
+        "Mutation level `method` (extreme mutation): the bodies of 1 method(s) replaced, 1 method(s) skipped (each with its reason in the report). This is a first pass for pseudo-tested methods, not the operator run: its score is not the mutation score."
+      )
+      .assertLoggedInfo(s"Method-level score (extreme mutation, not the mutation score): ${Green("50.0")}%")
+  }
 
   test("reportFinishedRun should report the mutation score when it is info") {
     implicit val config: Config =

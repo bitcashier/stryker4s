@@ -45,6 +45,8 @@ class CliConfigSourceTest extends Stryker4sIOSuite {
       parseArg(_.timeoutFactor, "--timeout-factor=2.5").assertEquals(2.5) *>
       parseArg(_.timeoutScope, "--timeout-scope=global").assertEquals(TimeoutScope.Global) *>
       parseArg(_.timeoutScope, "--timeout-scope=per-mutant").assertEquals(TimeoutScope.PerMutant) *>
+      parseArg(_.mutationLevel, "--mutation-level=operator").assertEquals(MutationLevel.Operator) *>
+      parseArg(_.mutationLevel, "--mutation-level=method").assertEquals(MutationLevel.Method) *>
       parseArg(_.previousReport, "--previous-report=target/report.json")
         .assertEquals(Path.fromNioPath(java.nio.file.Paths.get("target/report.json")).some) *>
       parseArg(_.maxTestRunnerReuse, "--max-test-runner-reuse=15").assertEquals(15.some) *>

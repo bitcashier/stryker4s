@@ -26,7 +26,8 @@ object Mutation {
     classOf[LogicalOperator].getSimpleName,
     classOf[StringLiteral[?]].getSimpleName,
     classOf[MethodExpression].getSimpleName,
-    classOf[RegularExpression].getSimpleName()
+    classOf[RegularExpression].getSimpleName(),
+    classOf[MethodBody].getSimpleName()
   )
 }
 
@@ -86,6 +87,13 @@ trait MethodExpression extends Mutation[Term] {
   def apply(f: String => Term): Term = f(methodName)
 
   def unapply(term: Term): Option[(Term, String => Term)]
+}
+
+/** Mutation level `method` (extreme mutation): a method's whole body replaced by a default value of its result type
+  */
+trait MethodBody extends Mutation[Term] {
+  override val mutationName: String = classOf[MethodBody].getSimpleName
+  override def fullName: String = classOf[MethodBody].getName
 }
 
 /** Helper extractor to filter out mutants that syntactically can not be placed

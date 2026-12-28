@@ -33,6 +33,7 @@ class DefaultsConfigSourceTest extends Stryker4sIOSuite {
       conf.timeoutFactor.load.assertEquals(1.5) *>
       conf.timeoutScope.load.assertEquals(TimeoutScope.Global) *>
       conf.previousReport.load.assertEquals(none) *>
+      conf.mutationLevel.load.assertEquals(MutationLevel.Operator) *>
       conf.maxTestRunnerReuse.load.assertEquals(none) *>
       conf.legacyTestRunner.load.assertEquals(false) *>
       conf.scalaDialect.load.assertEquals(dialects.Scala213Source3) *>

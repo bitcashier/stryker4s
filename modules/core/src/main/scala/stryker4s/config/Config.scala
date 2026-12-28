@@ -19,7 +19,7 @@ final case class Config(
     reporters: Seq[ReporterType],
     files: Seq[String],
     excludedMutations: Seq[ExcludedMutation],
-    macroCalls: Seq[String],
+    mutation: MutationOptions,
     thresholds: Thresholds,
     dashboard: DashboardOptions,
     timeout: FiniteDuration,

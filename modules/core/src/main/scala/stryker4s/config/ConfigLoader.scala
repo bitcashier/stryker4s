@@ -37,6 +37,11 @@ private class ConfigLoader[F[_]](source: ConfigSource[F]) extends CirisConfigDec
     source.previousReport
   ).parMapN(MutantRunOptions.apply)
 
+  def mutation: ConfigValue[F, MutationOptions] = (
+    source.macroCalls,
+    source.mutationLevel
+  ).parMapN(MutationOptions.apply)
+
   def testRunner: ConfigValue[F, Command] = (
     source.testRunnerCommand,
     source.testRunnerArgs
@@ -49,7 +54,7 @@ private class ConfigLoader[F[_]](source: ConfigSource[F]) extends CirisConfigDec
     source.reporters,
     source.files,
     source.excludedMutations,
-    source.macroCalls,
+    mutation,
     thresholds,
     dashboard,
     source.timeout,

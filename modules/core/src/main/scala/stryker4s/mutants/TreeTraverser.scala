@@ -24,7 +24,7 @@ trait TreeTraverser {
 
 final class TreeTraverserImpl()(implicit config: Config) extends TreeTraverser {
 
-  private val macroCalls: Set[String] = config.macroCalls.toSet
+  private val macroCalls: Set[String] = config.mutation.macroCalls.toSet
 
   def canPlace(currentTree: Tree): Option[Either[(Term, IgnoredMutationReason), Term]] = currentTree match {
     case term: Term if isInlineDefinitionBody(term) => (term -> (InlineDefinition: IgnoredMutationReason)).asLeft.some

@@ -54,3 +54,27 @@ final case class MacroArgument(call: String) extends IgnoredMutationReason {
   def explanation: String =
     s"This code is an argument of `$call`, a macro call configured in `macro-calls`, so a mutation switch can not be placed in it"
 }
+
+/** Mutation level `method` (extreme mutation): the method declares no result type. Stryker4s reads syntax only, with no
+  * type information, so it can not pick a default value for an inferred one.
+  */
+case object NoDeclaredResultType extends IgnoredMutationReason {
+  def explanation: String =
+    "Mutation level `method`: this method declares no result type, and without type information there is no default to replace its body with"
+}
+
+/** Mutation level `method` (extreme mutation): there is no default value that is safe to construct for the method's
+  * result type (an abstract type, an effect, a type of the project's own)
+  */
+final case class NoDefaultForResultType(resultType: String) extends IgnoredMutationReason {
+  def explanation: String =
+    s"Mutation level `method`: there is no default value for the result type `$resultType` to replace this method's body with"
+}
+
+/** Mutation level `method` (extreme mutation): the method's body already is the default of its result type, so the
+  * mutant would be equivalent to the original
+  */
+case object BodyIsTheDefault extends IgnoredMutationReason {
+  def explanation: String =
+    "Mutation level `method`: this method's body already is the default of its result type, so replacing it changes nothing"
+}

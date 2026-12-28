@@ -5,7 +5,7 @@ import ciris.*
 import fs2.io.file.Path
 import scopt.{DefaultOParserSetup, OEffect, OParser, OParserBuilder}
 import stryker4s.config.codec.CirisConfigDecoders
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, ReporterType, TimeoutScope}
+import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, MutationLevel, ReporterType, TimeoutScope}
 import sttp.model.Uri
 
 import java.nio.file.Path as JPath
@@ -73,6 +73,7 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
   override def timeoutScope: ConfigValue[F, TimeoutScope] = parseOpt(opts.timeoutScope).as[TimeoutScope]
   override def previousReport: ConfigValue[F, Option[Path]] =
     parseOpt(opts.previousReport).map(path => Path.fromNioPath(path).some)
+  override def mutationLevel: ConfigValue[F, MutationLevel] = parseOpt(opts.mutationLevel).as[MutationLevel]
 
   override def maxTestRunnerReuse: ConfigValue[F, Option[Int]] = parseOpt(opts.maxTestRunnerReuse).map(_.some)
 
@@ -155,6 +156,13 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
         .text("A JSON report of an earlier run: a mutant it says was killed runs its killing test first.")
     )
 
+    val mutationLevel = makeOpt[String](
+      _.opt[String]("mutation-level")
+        .text(
+          "What a mutant changes: operator (one operator or expression, the default) or method (a whole method body, replaced by a default of its result type: a cheap first pass, not the operator run)."
+        )
+    )
+
     val maxTestRunnerReuse =
       makeOpt[Int](_.opt[Int]("max-test-runner-reuse").text("The maximum amount of times a test runner can be reused."))
 
@@ -207,6 +215,7 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
             asAnyP(timeoutFactor),
             asAnyP(timeoutScope),
             asAnyP(previousReport),
+            asAnyP(mutationLevel),
             asAnyP(maxTestRunnerReuse),
             asAnyP(legacyTestRunner),
             asAnyP(scalaDialect),

@@ -91,6 +91,9 @@ The default for this will find files in the common Scala project format.
 
 You can _ignore_ files by adding an exclamation mark (`!`) at the start of an expression.
 
+Each entry is a whole-file glob: unlike StrykerJS's `mutate`, there is no `file:10-20` line-range form (an entry is
+handed to Java's glob `PathMatcher` as it is). To mutate only what a change touched, list the changed files.
+
 ### `test-filter` (`Seq[String]`)
 
 **Config file:** `test-filter: [ "com.mypackage.MyTest" ]`  
@@ -155,6 +158,44 @@ With `reporters` you can specify reporters for stryker4s to use. The following r
 
 Open the HTML report in the default browser after the mutation run is finished.
 
+### `mutation-level` (`String`)
+
+**Config file:** `mutation-level: method`  
+**Sbt:** `strykerMutationLevel := "method"`  
+**CLI:** `--mutation-level method`  
+**Default value:** `operator`  
+**Since:** `v1.1.2-bitcashier.9` (the bitcashier fork)
+
+What a mutant changes:
+
+- `operator` (the default): one operator, literal or method call, by the mutators below. Its score is the mutation score.
+- `method`: "extreme mutation", as PIT's [Descartes](https://github.com/STAMP-project/pitest-descartes) engine does
+  it. Each method gets one mutant whose whole body is replaced by a default of the method's declared result type, and
+  no operator is mutated. A surviving mutant is a pseudo-tested method: its tests pass whatever it returns or does.
+
+| Declared result type | The body is replaced by |
+| --- | --- |
+| `Unit` | `()` |
+| `Boolean` | `false`, and `true` (two mutants) |
+| `Int`, `Long`, `Short`, `Byte`, `Double`, `Float` | `0` |
+| `BigDecimal`, `BigInt` | `BigDecimal(0)`, `BigInt(0)` |
+| `String` | `""` |
+| `Option[A]` | `None` |
+| `List[A]` | `Nil` |
+| `Seq`, `IndexedSeq`, `Vector`, `Set`, `Map`, `Iterable` and the other collections in `MethodBodyDefault.Collections` | `<the type as written>.empty` |
+| any other type that is also the type of a parameter | that parameter (an `A => A` identity) |
+
+Stryker4s reads syntax only, with no type information, so a method that declares no result type is skipped, and so
+is one whose type has no default that is safe to construct (an abstract type, an effect such as `IO[A]`, `Either`, a
+type of the project's own). A skipped method is reported as an `Ignored` `MethodBody` mutant whose reason says why, so
+the report counts them; so is a method whose body already is the default. A method whose default does not compile
+in its place (a `BigDecimal` that is `java.math.BigDecimal`, a narrowing `0`) is rolled back as a compile error.
+
+It is a cheap first pass, far fewer mutants than `operator`, never the verdict: the console's score line says
+`Method-level score (extreme mutation, not the mutation score)` and the JSON report's `config` has
+`"mutation-level": "method"`. The mutators are named `MethodBody`, so `excluded-mutations` and
+`@SuppressWarnings(Array("stryker4s.mutation.MethodBody"))` work on them as on the others.
+
 ### `excluded-mutations` (`Seq[String]`)
 
 **Config file:** `excluded-mutations: ["BooleanLiteral"]`  
@@ -171,6 +212,8 @@ With `excluded-mutations`, you can turn off certain mutations in the project. Al
 - `LogicalOperator`
 - `StringLiteral`
 - `MethodExpression`
+- `RegularExpression`
+- `MethodBody` (only made at [`mutation-level`](#mutation-level-string) `method`)
 
 ### `macro-calls` (`Seq[String]`)
 

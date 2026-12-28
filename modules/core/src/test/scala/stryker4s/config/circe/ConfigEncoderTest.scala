@@ -71,6 +71,11 @@ class ConfigEncoderTest extends Stryker4sSuite with CirceConfigEncoder {
     )
   }
 
+  test("configEncoder records a method-level run, whose score is not the mutation score") {
+    val result = defaultConfig.copy(mutation = Config.default.mutation.copy(level = MutationLevel.Method)).asJson
+    assertEquals(result.hcursor.get[String]("mutation-level"), Right("method"))
+  }
+
   def expectJsonConfig(config: Config, json: io.circe.Json, jsonString: String)(implicit loc: Location) = {
     val result = config.asJson
 

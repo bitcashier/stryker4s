@@ -33,6 +33,7 @@ object ExampleConfigs {
                           |  timeout-factor=2.5
                           |  timeout-scope=per-mutant
                           |  previous-report="target/previous/report.json"
+                          |  mutation-level=method
                           |  max-test-runner-reuse=15
                           |  legacy-test-runner=true
                           |  timeout=5500

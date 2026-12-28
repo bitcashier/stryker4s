@@ -44,6 +44,15 @@ trait CirisConfigDecoders {
       }
     }
 
+  implicit def mutationLevelDecoder: ConfigDecoder[String, MutationLevel] =
+    ConfigDecoder[String].mapOption("mutation-level") {
+      _.toLowerCase match {
+        case "operator" => MutationLevel.Operator.some
+        case "method"   => MutationLevel.Method.some
+        case _          => none
+      }
+    }
+
   implicit def dashboardReportTypeDecoder: ConfigDecoder[String, DashboardReportType] =
     ConfigDecoder[String].mapOption("dashboard.reportType") {
       _.toLowerCase.replace("-", "") match {

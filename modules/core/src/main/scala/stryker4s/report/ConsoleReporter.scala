@@ -3,11 +3,12 @@ package stryker4s.report
 import cats.effect.IO
 import fansi.{Color, EscapeAttr, Str}
 import fs2.Pipe
-import mutationtesting.{MutantResult, MutantStatus, Position}
-import stryker4s.config.Config
+import mutationtesting.{MutantResult, MutantStatus, MutationTestResult, Position}
+import stryker4s.config.{Config, MutationLevel}
 import stryker4s.extension.DurationExtensions.*
 import stryker4s.extension.NumberExtensions.*
 import stryker4s.log.Logger
+import stryker4s.mutation.MethodBodyDefault
 import stryker4s.run.threshold.*
 
 import scala.concurrent.duration.*
@@ -31,6 +32,10 @@ class ConsoleReporter()(implicit config: Config, log: Logger) extends Reporter {
       log.info(s"Mutation run finished! Took ${duration.toHumanReadable}")
       log.info(s"Total mutants: ${Color.Cyan(metrics.totalMutants.toString())}, detected: ${Color
           .Green(metrics.totalDetected.toString())}, undetected: ${Color.Red(metrics.totalUndetected.toString())}")
+      config.mutation.level match {
+        case MutationLevel.Operator => ()
+        case MutationLevel.Method   => log.warn(methodLevelSummary(report))
+      }
 
       val (detectedMutants, rest) = report.files.toSeq
         .flatMap { case (loc, f) =>
@@ -67,8 +72,8 @@ class ConsoleReporter()(implicit config: Config, log: Logger) extends Reporter {
           colorForStatus(coveredStatus)
 
         if (mutationScoreRounded != mutationScoreCoveredCode)
-          s"Mutation score: ${color(mutationScoreRounded)}% (of total), ${coveredColor(mutationScoreCoveredCode)}% (of covered code)"
-        else s"Mutation score: ${color(mutationScoreRounded)}%"
+          s"$scoreLabel: ${color(mutationScoreRounded)}% (of total), ${coveredColor(mutationScoreCoveredCode)}% (of covered code)"
+        else s"$scoreLabel: ${color(mutationScoreRounded)}%"
       }
 
       scoreStatus match {
@@ -100,6 +105,24 @@ class ConsoleReporter()(implicit config: Config, log: Logger) extends Reporter {
         )
       }
     }
+
+  private def scoreLabel: String = config.mutation.level match {
+    case MutationLevel.Operator => "Mutation score"
+    case MutationLevel.Method   => "Method-level score (extreme mutation, not the mutation score)"
+  }
+
+  /** How many methods mutation level `method` replaced the body of and how many it skipped, and that it is not the
+    * operator run
+    */
+  private def methodLevelSummary(report: MutationTestResult[Config]): String = {
+    val methodMutants = report.files.toSeq.flatMap { case (file, result) =>
+      result.mutants.filter(_.mutatorName == MethodBodyDefault.mutationName).map(file -> _)
+    }
+    val (skipped, mutated) = methodMutants.partition { case (_, mutant) => mutant.status == MutantStatus.Ignored }
+    // A `Boolean` method has two mutants on the same body
+    val mutatedMethods = mutated.map { case (file, mutant) => file -> mutant.location }.distinct.size
+    s"Mutation level `method` (extreme mutation): the bodies of $mutatedMethods method(s) replaced, ${skipped.size} method(s) skipped (each with its reason in the report). This is a first pass for pseudo-tested methods, not the operator run: its score is not the mutation score."
+  }
 
   private def resultToString(name: String, mutants: Seq[(String, MutantResult, String)]): Str = {
     val mutantsStr =
