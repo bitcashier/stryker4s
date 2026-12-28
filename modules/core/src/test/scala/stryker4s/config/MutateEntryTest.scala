@@ -76,7 +76,11 @@ class MutateEntryTest extends Stryker4sIOSuite with LogMatchers {
     val range = MutateRange(5, 10, 7, 20)
 
     assert(range.overlaps(at(6, 1, 6, 5)), "inside")
-    assert(range.overlaps(at(4, 1, 5, 12)), "reaching in from before (report column 12 is column 11)")
+    assert(
+      range.overlaps(at(4, 1, 5, 12)),
+      "reaching in from before (its last character, before report column 12, is column 10)"
+    )
+    assert(!range.overlaps(at(4, 1, 5, 11)), "ending just before its first column (its last character is column 9)")
     assert(range.overlaps(at(7, 21, 8, 3)), "starting at its last column")
     assert(range.overlaps(at(1, 1, 9, 1)), "around it")
     assert(!range.overlaps(at(4, 1, 5, 10)), "ending before its first column")

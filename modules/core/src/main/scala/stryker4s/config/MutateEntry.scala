@@ -64,9 +64,10 @@ final case class MutateRange(startLine: Int, startColumn: Int, endLine: Int, end
     * Stryker JS keeps it
     */
   def overlaps(location: Location): Boolean = {
-    // In this range's coordinates: columns from 0
+    // In this range's coordinates, columns from 0: the mutant's first character, and its last (the report's end column
+    // is the one after it)
     val (mutantStartLine, mutantStartColumn) = (location.start.line, location.start.column - 1)
-    val (mutantEndLine, mutantEndColumn) = (location.end.line, location.end.column - 1)
+    val (mutantEndLine, mutantEndColumn) = (location.end.line, location.end.column - 2)
     val startsBeforeRangeEnds =
       mutantStartLine < endLine || (mutantStartLine == endLine && mutantStartColumn <= endColumn)
     val endsAfterRangeStarts =
