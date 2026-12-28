@@ -89,6 +89,8 @@ class Stryker4sMavenRunner(
               javaHome = None,
               classpath = classpath ++ testRunnerClasspath,
               javaOpts = forkArgs,
+              // The Maven plugin passes the test-runners no environment variables of the project's (only sbt does)
+              envVars = Map.empty,
               testGroups = testGroups,
               id = id,
               timeout = sharedTimeout
