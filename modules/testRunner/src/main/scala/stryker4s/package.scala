@@ -90,20 +90,44 @@ package object stryker4s {
       }
 
     /** Per-test coverage: the active entry becomes the one test `definition` that just ended (`single_test`, the test's
-      * own `duration`), holding what ran since the test before it ended, and a fresh entry of the same test file
-      * becomes active for the next test. Called from the thread the test ran in, when its end is reported, so what a
-      * test file runs after its last test (`afterAll`) lands in an entry that stands for the whole file.
+      * wall time since the entry opened, its suite's construction included when it runs alone), holding what ran since
+      * the test before it ended, and a fresh entry of the same test file becomes active for the next test. Called from
+      * the thread the test ran in, when its end is reported, so what a test file runs after its last test (`afterAll`)
+      * lands in an entry that stands for the whole file.
       */
-    protected[stryker4s] def closeActiveTest(definition: TestDefinition, duration: Option[FiniteDuration]): Unit =
+    protected[stryker4s] def closeActiveTest(definition: TestDefinition): Unit =
       if (collectCoverage.get()) {
         val closedId = activeTest.get
+        val now = System.nanoTime()
         tests.get(closedId).foreach { open =>
-          tests.update(closedId, TestFile(open.fullyQualifiedName, Seq(definition), duration, singleTest = true))
+          val took = openedAt.get(closedId).map(start => FiniteDuration(now - start, TimeUnit.NANOSECONDS))
+          tests.update(closedId, TestFile(open.fullyQualifiedName, Seq(definition), took, singleTest = true))
           val nextId = TestFileId(testIds.getAndIncrement())
           tests.update(nextId, TestFile(open.fullyQualifiedName, Seq.empty))
+          openedAt.update(nextId, now)
           activeTest.set(nextId)
         }
       }
+
+    /** Per-test coverage of a file that runs whole after all: every entry of it stands for the whole file, and names no
+      * test (the whole run names them)
+      */
+    protected[stryker4s] def coverWholeFile(fullyQualifiedName: String): Unit =
+      tests.foreach { case (id, test) =>
+        if (test.fullyQualifiedName == fullyQualifiedName) tests.update(id, TestFile(fullyQualifiedName, Seq.empty))
+      }
+
+    /** Runs `f` crediting the mutants it covers to no test: code a test-runner runs between tests (listing a suite's
+      * tests), which no test relies on
+      */
+    protected[stryker4s] def unattributed[A](f: => A): A = {
+      val active = activeTest.getAndSet(TestFileId(-1))
+      try f
+      finally activeTest.set(active)
+    }
+
+    /** When each open entry began, for the time of the test that closes it */
+    private val openedAt = TrieMap.empty[TestFileId, Long]
 
     private val testIds = new AtomicInteger(0)
 
@@ -116,6 +140,7 @@ package object stryker4s {
         val testId = TestFileId(testIds.getAndIncrement())
         val test = TestFile(testName, Seq.empty)
         tests.update(testId, test)
+        openedAt.update(testId, System.nanoTime())
         activeTest.set(testId)
       }
 
@@ -132,6 +157,7 @@ package object stryker4s {
       mutantCoverage.clear()
       lastCoveringTest.set(new AtomicIntegerArray(InitialMutantCapacity))
       tests.clear()
+      openedAt.clear()
       activeTest.set(TestFileId(-1))
       testIds.set(0)
     }

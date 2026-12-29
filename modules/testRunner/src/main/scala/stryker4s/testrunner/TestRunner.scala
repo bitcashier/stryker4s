@@ -68,10 +68,17 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
         val framework =
           classLoader.loadClass(testGroup.frameworkClass).getConstructor().newInstance().asInstanceOf[Framework]
         val runner = framework.runner(args.toArray, remoteArgs.toArray, classLoader)
-        try {
-          val tasks = runner.tasks(taskDefs.map(toSbtTaskDef).toArray)
-          val _ = runTests(tasks.toIndexedSeq, statusRef, eventHandler(testGroup), durations)
-        } finally {
+        try
+          if (mutation.isEmpty && isolatesTests(coverageAnalysis, testGroup))
+            taskDefs.foreach { taskDef =>
+              val isolated = new IsolatedTests(runner, durations, definitionIds)
+              isolated.run(taskDef, statusRef, failedTestsRef)
+            }
+          else {
+            val tasks = runner.tasks(taskDefs.map(toSbtTaskDef).toArray)
+            val _ = runTests(tasks.toIndexedSeq, statusRef, eventHandler(testGroup), durations)
+          }
+        finally {
           // Signal the framework that the run is done so it can release any (background) resources it allocated.
           val doneMessage = runner.done()
           if (doneMessage.nonEmpty) println(doneMessage)
@@ -143,6 +150,53 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
     runTasks(testTasks)
   }
 
+  private def isolatesTests(coverageAnalysis: CoverageAnalysis, testGroup: TestGroup): Boolean =
+    coverageAnalysis.isPerTest && SbtTestInterfaceRunner.reportsEachTest(testGroup.frameworkClass)
+
+  /** Per-test coverage of one test file, each test run ALONE: its own task, so its own instance of the suite. A test
+    * that reads what an earlier test of its file left in the suite (a memo, a lazy fixture) runs that code itself, so
+    * its coverage is what it relies on when a mutant's run selects it without the tests before it. A file whose tests
+    * do not pass alone (one relies on another having run), or whose tests can not be listed, runs whole instead and is
+    * covered as a whole file.
+    */
+  final private class IsolatedTests(
+      runner: sbt.testing.Runner,
+      durations: ConcurrentHashMap[String, java.lang.Long],
+      definitionIds: AtomicInteger
+  ) {
+    def run(
+        taskDef: TaskDefinition,
+        status: AtomicReference[Status],
+        failedTests: AtomicReference[Seq[FailedTestDefinition]]
+    ): Unit = {
+      val name = taskDef.fullyQualifiedName
+      val names = stryker4s.coverage.unattributed(SuiteTests.namesOf(name, classLoader))
+      names.filter(_.nonEmpty) match {
+        case Some(tests) =>
+          val aloneStatus = new AtomicReference[Status](Status.Success)
+          val aloneHandler =
+            new InitialTestRunEventHandler(aloneStatus, new AtomicReference(Vector.empty), definitionIds, true)
+          val alone = tests.map(test => toSbtTaskDef(taskDef.copy(selectors = Seq(TestSelector.of(test)))))
+          val _ = runTests(runner.tasks(alone.toArray).toIndexedSeq, aloneStatus, aloneHandler, durations)
+          if (isFailure(aloneStatus.get())) {
+            stryker4s.coverage.coverWholeFile(name)
+            val _ = durations.remove(name)
+            whole(taskDef, status, failedTests)
+          }
+        case None => whole(taskDef, status, failedTests)
+      }
+    }
+
+    private def whole(
+        taskDef: TaskDefinition,
+        status: AtomicReference[Status],
+        failedTests: AtomicReference[Seq[FailedTestDefinition]]
+    ): Unit = {
+      val handler = new InitialTestRunEventHandler(status, failedTests, definitionIds, false)
+      val _ = runTests(runner.tasks(Array(toSbtTaskDef(taskDef))).toIndexedSeq, status, handler, durations)
+    }
+  }
+
   /** Names each test that ends in the active test file. `perTest`: a test that a `TestSelector` names also closes its
     * own coverage entry (`coverage.closeActiveTest`), so what ran since the test before it is the test's alone.
     */
@@ -156,7 +210,7 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
       val td = TestDefinition.of(TestDefinitionId(testDefinitionIds.getAndIncrement()), testNameFromEvent(event))
       event.selector() match {
         case _: sbt.testing.TestSelector if perTest =>
-          stryker4s.coverage.closeActiveTest(td, SbtTestInterfaceRunner.durationOf(event))
+          stryker4s.coverage.closeActiveTest(td)
         case _ => stryker4s.coverage.appendDefinitionToActiveTest(td)
       }
       // Named in the report of a failed initial test run
@@ -230,10 +284,6 @@ object SbtTestInterfaceRunner {
 
   def reportsEachTest(frameworkClass: String): Boolean = PerTestFrameworks.contains(frameworkClass)
 
-  /** The test's own time, when its framework reports one */
-  def durationOf(event: Event): Option[FiniteDuration] =
-    Some(event.duration()).filter(_ >= 0).map(Duration(_, java.util.concurrent.TimeUnit.MILLISECONDS))
-
   implicit final class CoverageAnalysisOps(private val analysis: CoverageAnalysis) extends AnyVal {
     def isPerTest: Boolean = analysis == CoverageAnalysis.PER_TEST
   }
@@ -282,4 +332,22 @@ private[testrunner] object TestSelection {
 
   private def selecting(taskDef: TaskDefinition, testNames: Seq[String]): TaskDefinition =
     taskDef.copy(selectors = testNames.map(name => TestSelector.of(name)))
+}
+
+/** The tests of a ScalaTest suite, read off an instance of it, for running each alone; none for a suite that is not
+  * one, holds nested suites, or can not be made (no no-argument constructor, a constructor that throws).
+  */
+private[testrunner] object SuiteTests {
+  def namesOf(className: String, loader: ClassLoader): Option[Seq[String]] =
+    try {
+      val suiteClass = loader.loadClass("org.scalatest.Suite")
+      val testClass = loader.loadClass(className)
+      if (!suiteClass.isAssignableFrom(testClass)) None
+      else {
+        val suite = testClass.getDeclaredConstructor().newInstance()
+        val nested = suiteClass.getMethod("nestedSuites").invoke(suite).asInstanceOf[scala.collection.Iterable[Any]]
+        if (nested.nonEmpty) None
+        else Some(suiteClass.getMethod("testNames").invoke(suite).asInstanceOf[scala.collection.Set[String]].toList)
+      }
+    } catch { case NonFatal(_) => None }
 }

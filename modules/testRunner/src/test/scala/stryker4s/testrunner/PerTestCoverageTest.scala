@@ -17,12 +17,16 @@ class PerTestCoverageTest extends munit.FunSuite {
   private val munitSuite = SubclassFingerprint(isModule = false, "munit.Suite", requireNoArgConstructor = true)
   private val perTestSuite = classOf[PerTestFixtureSuite].getName
   private val munitFile = classOf[OtherFixtureSuite].getName
+  private val sharedStateSuite = classOf[SharedStateFixtureSuite].getName
+  private val orderedSuite = classOf[OrderDependentFixtureSuite].getName
 
   private val context = TestProcessContext(
     Seq(
       TestGroup(
         "org.scalatest.tools.Framework",
-        Seq(TaskDefinition(perTestSuite, scalaTestSuite, explicitlySpecified = false, Seq(SuiteSelector()))),
+        Seq(perTestSuite, sharedStateSuite, orderedSuite).map(name =>
+          TaskDefinition(name, scalaTestSuite, explicitlySpecified = false, Seq(SuiteSelector()))
+        ),
         RunnerOptions()
       ),
       TestGroup(
@@ -61,6 +65,39 @@ class PerTestCoverageTest extends munit.FunSuite {
     assertEquals(coverage(PerTestFixtures.InAfterAll), Set((perTestSuite, Seq.empty[String], false)))
   }
 
+  test("per test, a test reading what an earlier test of its file left behind covers what it would run alone") {
+    val coverage = coverageOf(CoverageAnalysis.PER_TEST)
+
+    assertEquals(
+      coverage(PerTestFixtures.InMemo),
+      Set((sharedStateSuite, Seq("fills the memo"), true), (sharedStateSuite, Seq("reads the memo"), true))
+    )
+  }
+
+  test("per test, a file whose tests fail run alone is covered whole, and the run still succeeds") {
+    val coverage = coverageOf(CoverageAnalysis.PER_TEST)
+
+    assertEquals(
+      coverage(PerTestFixtures.InOrdered).map { case (file, _, single) => (file, single) },
+      Set((orderedSuite, false))
+    )
+  }
+
+  test("a mutant's run of the tests that cover a memo, run alone, kills it as the whole file does") {
+    val runner = new SbtTestInterfaceRunner(context)
+
+    val reading =
+      runner.runMutation(
+        MutantId(PerTestFixtures.InMemo),
+        Seq(sharedStateSuite),
+        Map(sharedStateSuite -> Seq("reads the memo"))
+      )
+    val whole = runner.runMutation(MutantId(PerTestFixtures.InMemo), Seq(sharedStateSuite))
+
+    assertEquals((reading.status, reading.failedTests.map(_.name)), (Status.Failure, Seq("reads the memo")))
+    assertEquals((whole.status, whole.failedTests.map(_.name)), (Status.Failure, Seq("reads the memo")))
+  }
+
   test("per test, a framework with no per-test hook stays covered per test file") {
     val coverage = coverageOf(CoverageAnalysis.PER_TEST)
 
@@ -94,6 +131,33 @@ object PerTestFixtures {
   val InSecond = 102
   val InAfterAll = 103
   val InMunit = 104
+  val InMemo = 105
+  val InOrdered = 106
+}
+
+/** A memo filled by the first test that asks and read by the next: the second test never runs the memo's code once the
+  * first has, so only running it alone shows that it relies on it.
+  */
+class SharedStateFixtureSuite extends AnyFunSuite {
+  private val memo = new java.util.concurrent.atomic.AtomicReference[Option[Int]](None)
+  private def computed(): Int = memo.get.getOrElse {
+    stryker4s.coverage.coverMutant(PerTestFixtures.InMemo)
+    val value = if (stryker4s.activeMutation == PerTestFixtures.InMemo) 2 else 1
+    memo.set(Some(value))
+    value
+  }
+  test("fills the memo")(assert(computed() > 0))
+  test("reads the memo")(assert(computed() == 1))
+}
+
+/** A test that passes only after the one before it ran in the same instance */
+class OrderDependentFixtureSuite extends AnyFunSuite {
+  private val ready = new java.util.concurrent.atomic.AtomicBoolean()
+  test("sets up") {
+    stryker4s.coverage.coverMutant(PerTestFixtures.InOrdered)
+    ready.set(true)
+  }
+  test("relies on it")(assert(ready.get))
 }
 
 class PerTestFixtureSuite extends AnyFunSuite with BeforeAndAfterAll {

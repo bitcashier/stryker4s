@@ -374,9 +374,15 @@ A mutant that is slower than its own timeout but would have finished within the 
 Which tests a mutant's run runs:
 
 - `perTestFile` (the default, the behaviour before this setting): every test of each test file whose tests ran the mutant's code in the initial test run.
-- `perTest`: only the tests that ran it, through `TestSelector`s. The initial test run records coverage per test for ScalaTest's test files: ScalaTest reports each test's end to the test interface in the thread that ran it, so what ran since the test before it ended is that test's (a suite's constructor and `beforeAll` fall to its first test). What a file runs after its last test (`afterAll`) is covered by the whole file, and so is every test file of a framework without that report (munit among them): those run whole. A mutant's `coveredBy` names only the tests that covered it.
+- `perTest`: only the tests that ran it, through `TestSelector`s. The initial test run records coverage per test for ScalaTest's test files, and runs each of their tests ALONE (since `v1.1.2-bitcashier.12`): its own task, so its own instance of the suite, its constructor and `beforeAll` included. A test that reads what an earlier test of its file left in the suite (a memo, a lazily built fixture) runs that code itself and is credited with it, which is what it relies on when a mutant's run selects it without the tests before it (in `.11` the tests ran in one instance, and a test reading a memo an earlier test had filled was not credited: a mutant it killed ran without it and survived). What a file runs after a test (`afterAll`) is covered by the whole file. A test file whose tests do not all pass alone (one relies on another having run), whose tests can not be listed (nested suites, no no-argument constructor), or of a framework without per-test reports (munit among them) is run and covered whole. A test's time is its wall time, its suite's construction included. A mutant's `coveredBy` names only the tests that covered it.
 
-A test may depend on what an earlier test of its file did (shared state, an order the file relies on), so a selected test can pass or fail where the whole file would not. Compare a run with `perTest` against one without, on the same commit, before relying on it: a mutant whose status differs is a finding against it.
+The initial test run takes longer (each test's suite is built again). A test may still depend on state outside its suite (an `object`'s cache, a test left running), so a selected test can pass or fail where the whole file would not. Compare a run with `perTest` against one without, on the same commit, before relying on it: a mutant whose status differs is a finding against it.
+
+### `mutant-timings.tsv`
+
+**Since:** `v1.1.2-bitcashier.12` (the bitcashier fork)
+
+Every run writes `target/stryker4s-report/mutant-timings.tsv`: a row per tested mutant (id, file, line, column, mutator, replacement, status, `elapsed_ms` its test run's wall time, `expected_ms` the summed initial-run time of the covering tests it ran, empty when one had none, `covering_tests`). It is what a [per-mutant timeout](#timeout-scope-string)'s factor and constant are measured from: a timeout must stay above every Killed and Survived mutant's `elapsed_ms`.
 
 ### `mutant-order` (`String`)
 
