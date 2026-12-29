@@ -4,6 +4,8 @@ import stryker4s.config.MutantOrder
 import stryker4s.model.MutantId
 import stryker4s.testrunner.api.TestFile
 
+import scala.concurrent.duration.{FiniteDuration, NANOSECONDS}
+
 /** The order the testable mutants are handed to the test-runners (`mutant-order`). */
 object MutantSchedule {
 
@@ -29,4 +31,7 @@ object MutantSchedule {
   def expectedNanos(tests: Seq[TestFile]): Option[Long] =
     if (tests.nonEmpty && tests.forall(_.duration.isDefined)) Some(tests.flatMap(_.duration).map(_.toNanos).sum)
     else None
+
+  /** [[expectedNanos]] as a duration */
+  def expected(tests: Seq[TestFile]): Option[FiniteDuration] = expectedNanos(tests).map(FiniteDuration(_, NANOSECONDS))
 }

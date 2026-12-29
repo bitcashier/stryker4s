@@ -76,8 +76,10 @@ class MutantRunner(
             initialTestRunResult <- testRunnerPool.loan.use(testrunner => initialTestRun(testrunner))
             testFiles = createTestFileDictionary(initialTestRunResult)
             testOrder <- CoveringTestOrder(previousReport)
-            t <- runMutants(mutatedFiles, testRunnerPool, initialTestRunResult, testOrder).timed
+            timings <- MutantTimings.empty
+            t <- runMutants(mutatedFiles, testRunnerPool, initialTestRunResult, testOrder, timings).timed
             (duration, results) = t
+            _ <- timings.writeTo(MutantRunner.timingsFile)
           } yield RunResult(results, testFiles, duration)
         }
       }
@@ -169,7 +171,8 @@ class MutantRunner(
       mutatedFiles: Seq[MutatedFile],
       testRunnerPool: TestRunnerPool,
       coverageExclusions: InitialTestRunResult,
-      testOrder: CoveringTestOrder
+      testOrder: CoveringTestOrder,
+      timings: MutantTimings
   ): IO[MutantResultsPerFile] = {
     val allMutants = mutatedFiles.flatMap(m => m.mutants.toVector.map(m.fileOrigin -> _))
 
@@ -232,6 +235,9 @@ class MutantRunner(
           testOrder.order(key, coverageForMutant).flatMap { orderedCoverage =>
             testRunner.runMutant(mutant, orderedCoverage).timed.flatMap { case (duration, result) =>
               IO(log.debug(s"Mutant ${mutant.id} tested in ${duration.toHumanReadable}")) *>
+                timings.record(
+                  MutantTiming.of(key, result, duration, MutantSchedule.expected(orderedCoverage), orderedCoverage.size)
+                ) *>
                 testOrder.recordKill(result, orderedCoverage).as(path -> result)
             }
           }
@@ -302,6 +308,9 @@ class MutantRunner(
 }
 
 object MutantRunner {
+
+  /** Where each tested mutant's time is written ([[MutantTimings]]), beside the reports */
+  def timingsFile(implicit config: Config): Path = config.baseDir / "target/stryker4s-report/mutant-timings.tsv"
 
   /** The most lines of one failed test's failure the initial test run's error shows */
   val MaxFailureLines = 40
