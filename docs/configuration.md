@@ -363,6 +363,31 @@ What a mutant's `netTime` (see [timeout](#timeout-finiteduration)) is:
 
 A mutant that is slower than its own timeout but would have finished within the global one is reported as `Timeout`, not `Killed` or `Survived`. That happens: on a bitcashier/core shard (treasury, 2026-12-28) 5 of 183 killed mutants, whose killing tests wait on concurrent work, became Timeouts after about 5 seconds instead of being killed within 23, so `per-mutant` is not the default.
 
+### `coverage-analysis` (`String`)
+
+**Config file:** `coverage-analysis: perTest`  
+**Sbt:** `strykerCoverageAnalysis := "perTest"`  
+**CLI:** `--coverage-analysis perTest`  
+**Default value:** `perTestFile`  
+**Since:** `v1.1.2-bitcashier.11` (the bitcashier fork)
+
+Which tests a mutant's run runs:
+
+- `perTestFile` (the default, the behaviour before this setting): every test of each test file whose tests ran the mutant's code in the initial test run.
+- `perTest`: only the tests that ran it, through `TestSelector`s. The initial test run records coverage per test for ScalaTest's test files: ScalaTest reports each test's end to the test interface in the thread that ran it, so what ran since the test before it ended is that test's (a suite's constructor and `beforeAll` fall to its first test). What a file runs after its last test (`afterAll`) is covered by the whole file, and so is every test file of a framework without that report (munit among them): those run whole. A mutant's `coveredBy` names only the tests that covered it.
+
+A test may depend on what an earlier test of its file did (shared state, an order the file relies on), so a selected test can pass or fail where the whole file would not. Compare a run with `perTest` against one without, on the same commit, before relying on it: a mutant whose status differs is a finding against it.
+
+### `mutant-order` (`String`)
+
+**Config file:** `mutant-order: longest-first`  
+**Sbt:** `strykerMutantOrder := "longest-first"`  
+**CLI:** `--mutant-order longest-first`  
+**Default value:** `source`  
+**Since:** `v1.1.2-bitcashier.11` (the bitcashier fork)
+
+The order the mutants are handed to the test-runners: `source` (the default), as they were found, file by file; `longest-first`, by the initial test run's time of each mutant's covering tests, the longest first (a mutant with a covering test that has no time goes last), so the run does not end on one long mutant while the other runners are idle. It changes which runner tests a mutant and when, not what its run decides.
+
 ### `previous-report` (`Path`)
 
 **Config file:** `previous-report: "target/previous/report.json"`  

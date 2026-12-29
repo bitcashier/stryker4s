@@ -6,7 +6,16 @@ import fs2.io.file.Path
 import org.apache.maven.project.MavenProject
 import stryker4s.config.codec.CirisConfigDecoders
 import stryker4s.config.source.ConfigSource
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, MutationLevel, ReporterType, TimeoutScope}
+import stryker4s.config.{
+  ConfigOrder,
+  CoverageAnalysis,
+  DashboardReportType,
+  ExcludedMutation,
+  MutantOrder,
+  MutationLevel,
+  ReporterType,
+  TimeoutScope
+}
 import stryker4s.maven.runner.ScalaVersions
 import sttp.model.Uri
 
@@ -71,6 +80,10 @@ class MavenConfigSource[F[_]](project: MavenProject) extends ConfigSource[F] wit
   override def timeout: ConfigValue[F, FiniteDuration] = notSupported
 
   override def timeoutScope: ConfigValue[F, TimeoutScope] = notSupported
+
+  override def coverageAnalysis: ConfigValue[F, CoverageAnalysis] = notSupported
+
+  override def mutantOrder: ConfigValue[F, MutantOrder] = notSupported
 
   override def previousReport: ConfigValue[F, Option[Path]] = notSupported
 

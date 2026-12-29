@@ -39,7 +39,7 @@ class ProcessTestRunnerInitialTestRunTest extends Stryker4sIOSuite {
     (Ref[IO].of(List.empty[Seq[String]]), Ref[IO].of(coverages.toList)).mapN { (requests, answers) =>
       requests -> new TestRunnerConnection {
         def sendMessage(request: Request): IO[Response] = request match {
-          case StartInitialTestRun(testFileNames) =>
+          case StartInitialTestRun(testFileNames, _) =>
             requests.update(_ :+ testFileNames) *>
               answers.modify(left => (left.drop(1), left.head)).map(CoverageTestRunResult(true, _, 3.seconds))
           case other => IO.raiseError(new IllegalArgumentException(s"Unexpected request $other"))
@@ -79,6 +79,90 @@ class ProcessTestRunnerInitialTestRunTest extends Stryker4sIOSuite {
           assert(result.isSuccessful)
           assertEquals(result.staticMutants, Seq.empty)
         }
+      }
+    }
+  }
+}
+
+/** `coverage-analysis` perTest: the test-runner reports single tests as entries of their own; a mutant covered only by
+  * single tests runs just those, one covered by a whole-file entry (afterAll) runs the whole file.
+  */
+class ProcessTestRunnerPerTestTest extends Stryker4sIOSuite with stryker4s.testutil.TestData {
+
+  private def test(id: Int, name: String) = TestDefinition(TestDefinitionId(id), name)
+  private val first = TestFile("ASpec", Seq(test(0, "first")), Some(1.second), singleTest = true)
+  private val second = TestFile("ASpec", Seq(test(1, "second")), Some(2.seconds), singleTest = true)
+  private val afterAll = TestFile("ASpec", Seq.empty, Some(5.seconds))
+  private val other = TestFile("BSpec", Seq(test(2, "other")), Some(1.second))
+
+  private val coverage = CoverageTestNameMap(
+    Map(TestFileId(0) -> first, TestFileId(1) -> second, TestFileId(2) -> afterAll, TestFileId(3) -> other),
+    Map(
+      MutantId(1) -> TestFileIds(Seq(TestFileId(1))),
+      MutantId(2) -> TestFileIds(Seq(TestFileId(0), TestFileId(1), TestFileId(3))),
+      MutantId(3) -> TestFileIds(Seq(TestFileId(2)))
+    )
+  )
+
+  /** Answers every initial test run with `coverage` and every mutant run as passing, recording the requests */
+  private def connection: IO[(Ref[IO, List[Request]], TestRunnerConnection)] =
+    Ref[IO].of(List.empty[Request]).map { requests =>
+      requests -> new TestRunnerConnection {
+        def sendMessage(request: Request): IO[Response] = requests.update(_ :+ request) *> (request match {
+          case _: StartInitialTestRun => IO.pure(CoverageTestRunResult(true, coverage, 3.seconds))
+          case _: StartTestRun        => IO.pure(TestsSuccessful(1))
+          case other                  => IO.raiseError(new IllegalArgumentException(s"Unexpected request $other"))
+        })
+      }
+    }
+
+  test(
+    "per test, a mutant covered by single tests is covered by those tests alone, one past the last test by its file"
+  ) {
+    connection.flatMap { case (requests, conn) =>
+      new ProcessTestRunner(conn, CoverageAnalysis.PER_TEST).initialTestRun().flatMap { result =>
+        requests.get.map { asked =>
+          assertEquals(
+            asked.collect { case r: StartInitialTestRun => r.coverageAnalysis },
+            List(CoverageAnalysis.PER_TEST, CoverageAnalysis.PER_TEST_FILE)
+          )
+          assertEquals(
+            result.coveredMutants(MutantId(1)),
+            Seq(TestFile("ASpec", Seq(test(1, "second")), Some(2.seconds), true))
+          )
+          assertEquals(
+            result.coveredMutants(MutantId(2)),
+            Seq(TestFile("ASpec", Seq(test(0, "first"), test(1, "second")), Some(3.seconds), true), other)
+          )
+          val wholeFile = TestFile("ASpec", Seq(test(0, "first"), test(1, "second")), Some(5.seconds))
+          assertEquals(result.coveredMutants(MutantId(3)), Seq(wholeFile))
+          assertEquals(result.testNames, Seq(wholeFile, other)) // each file once, for the report's test files
+        }
+      }
+    }
+  }
+
+  test("a mutant's run names the single tests to run of a file, and runs a whole-file entry whole") {
+    val single = TestFile("ASpec", Seq(test(1, "second")), Some(2.seconds), singleTest = true)
+    connection.flatMap { case (requests, conn) =>
+      new ProcessTestRunner(conn, CoverageAnalysis.PER_TEST).runMutant(createMutant, Seq(single, other)).flatMap {
+        result =>
+          requests.get.map { asked =>
+            assertEquals(
+              asked,
+              List(StartTestRun(MutantId(0), Seq("ASpec", "BSpec"), Map("ASpec" -> TestNames(Seq("second")))))
+            )
+            assertEquals(result.coveredBy, Some(Seq("1", "2")))
+          }
+      }
+    }
+  }
+
+  test("per test file, the default, the coverage is the test-runner's as it reported it") {
+    connection.flatMap { case (_, conn) =>
+      new ProcessTestRunner(conn).initialTestRun().map { result =>
+        assertEquals(result.coveredMutants(MutantId(1)), Seq(second))
+        assertEquals(result.testNames, coverage.testFiles.values.toSeq)
       }
     }
   }

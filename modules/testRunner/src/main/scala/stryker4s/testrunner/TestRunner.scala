@@ -13,8 +13,15 @@ import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
 sealed trait TestRunner {
-  def runMutation(mutantId: MutantId, testFileNames: Seq[String]): TestRunResult
-  def initialTestRun(testFileNames: Seq[String]): TestRunResult
+  def runMutation(
+      mutantId: MutantId,
+      testFileNames: Seq[String],
+      selectedTests: Map[String, Seq[String]] = Map.empty
+  ): TestRunResult
+  def initialTestRun(
+      testFileNames: Seq[String],
+      coverageAnalysis: CoverageAnalysis = CoverageAnalysis.PER_TEST_FILE
+  ): TestRunResult
 }
 
 /** The result of one test run. `testFileDurations` is how long each test file (suite) took, by fully qualified name:
@@ -34,15 +41,22 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
   /** Create a new Test framework instance, create task definitions (filtered for coverage), and runs the tests for a
     * mutation (or the initial test-run when `mutation` is `None`).
     */
-  private def runTestFunction(mutation: Option[MutantId], selection: TestSelection): TestRunResult = {
+  private def runTestFunction(
+      mutation: Option[MutantId],
+      selection: TestSelection,
+      coverageAnalysis: CoverageAnalysis
+  ): TestRunResult = {
     val testsCompleted = new AtomicInteger(0)
     val statusRef = new AtomicReference[Status](Status.Success)
     val failedTestsRef = new AtomicReference[Seq[FailedTestDefinition]](Vector.empty)
     val durations = new ConcurrentHashMap[String, java.lang.Long]()
 
-    val eventHandler = mutation match {
+    val definitionIds = new AtomicInteger(0)
+    def eventHandler(testGroup: TestGroup): EventHandler = mutation match {
       case Some(_) => new MutantRunEventHandler(statusRef, testsCompleted, failedTestsRef)
-      case None    => new InitialTestRunEventHandler(statusRef, failedTestsRef)
+      case None    =>
+        val perTest = coverageAnalysis.isPerTest && SbtTestInterfaceRunner.reportsEachTest(testGroup.frameworkClass)
+        new InitialTestRunEventHandler(statusRef, failedTestsRef, definitionIds, perTest)
     }
 
     mutation.foreach(mutantId => stryker4s.activeMutation = mutantId.value)
@@ -56,7 +70,7 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
         val runner = framework.runner(args.toArray, remoteArgs.toArray, classLoader)
         try {
           val tasks = runner.tasks(taskDefs.map(toSbtTaskDef).toArray)
-          val _ = runTests(tasks.toIndexedSeq, statusRef, eventHandler, durations)
+          val _ = runTests(tasks.toIndexedSeq, statusRef, eventHandler(testGroup), durations)
         } finally {
           // Signal the framework that the run is done so it can release any (background) resources it allocated.
           val doneMessage = runner.done()
@@ -76,15 +90,24 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
   /** Runs the given test files in the order given: the test groups in the order of their first file named, the files of
     * a group in the order named.
     */
-  override def runMutation(mutantId: MutantId, testFileNames: Seq[String]): TestRunResult =
-    runTestFunction(Some(mutantId), TestSelection.InOrder(testFileNames))
+  override def runMutation(
+      mutantId: MutantId,
+      testFileNames: Seq[String],
+      selectedTests: Map[String, Seq[String]]
+  ): TestRunResult =
+    runTestFunction(
+      Some(mutantId),
+      TestSelection.InOrder(testFileNames, selectedTests),
+      CoverageAnalysis.PER_TEST_FILE
+    )
 
   /** Runs the given test files (every one when none is named) in the order they were discovered.
     */
-  override def initialTestRun(testFileNames: Seq[String]): TestRunResult =
+  override def initialTestRun(testFileNames: Seq[String], coverageAnalysis: CoverageAnalysis): TestRunResult =
     runTestFunction(
       None,
-      if (testFileNames.isEmpty) TestSelection.All else TestSelection.InDiscoveryOrder(testFileNames.toSet)
+      if (testFileNames.isEmpty) TestSelection.All else TestSelection.InDiscoveryOrder(testFileNames.toSet),
+      coverageAnalysis
     )
 
   private def runTests(
@@ -120,14 +143,22 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
     runTasks(testTasks)
   }
 
+  /** Names each test that ends in the active test file. `perTest`: a test that a `TestSelector` names also closes its
+    * own coverage entry (`coverage.closeActiveTest`), so what ran since the test before it is the test's alone.
+    */
   class InitialTestRunEventHandler(
       status: AtomicReference[Status],
-      failedTestsRef: AtomicReference[Seq[FailedTestDefinition]]
+      failedTestsRef: AtomicReference[Seq[FailedTestDefinition]],
+      testDefinitionIds: AtomicInteger,
+      perTest: Boolean
   ) extends EventHandler {
-    private val testDefinitionIds = new AtomicInteger(0)
     override def handle(event: Event) = {
       val td = TestDefinition.of(TestDefinitionId(testDefinitionIds.getAndIncrement()), testNameFromEvent(event))
-      stryker4s.coverage.appendDefinitionToActiveTest(td)
+      event.selector() match {
+        case _: sbt.testing.TestSelector if perTest =>
+          stryker4s.coverage.closeActiveTest(td, SbtTestInterfaceRunner.durationOf(event))
+        case _ => stryker4s.coverage.appendDefinitionToActiveTest(td)
+      }
       // Named in the report of a failed initial test run
       if (isFailure(event.status())) {
         failedTestsRef.updateAndGet(_ :+ failedTest(event))
@@ -190,6 +221,24 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
   }
 }
 
+object SbtTestInterfaceRunner {
+
+  /** The frameworks whose test ends are reported in the test's own thread, one test after the other, and that run the
+    * tests `TestSelector`s name: per-test coverage is recorded for their test files alone.
+    */
+  val PerTestFrameworks: Set[String] = Set("org.scalatest.tools.Framework")
+
+  def reportsEachTest(frameworkClass: String): Boolean = PerTestFrameworks.contains(frameworkClass)
+
+  /** The test's own time, when its framework reports one */
+  def durationOf(event: Event): Option[FiniteDuration] =
+    Some(event.duration()).filter(_ >= 0).map(Duration(_, java.util.concurrent.TimeUnit.MILLISECONDS))
+
+  implicit final class CoverageAnalysisOps(private val analysis: CoverageAnalysis) extends AnyVal {
+    def isPerTest: Boolean = analysis == CoverageAnalysis.PER_TEST
+  }
+}
+
 /** Which test files a run runs, and in which order. */
 sealed private[testrunner] trait TestSelection {
 
@@ -213,9 +262,10 @@ private[testrunner] object TestSelection {
   }
 
   /** The named test files, in the order named: a test group runs as a whole (one framework runner), so the groups go in
-    * the order of their first file named.
+    * the order of their first file named. A file with `selectedTests` runs only those tests, a `TestSelector` each.
     */
-  final case class InOrder(testFileNames: Seq[String]) extends TestSelection {
+  final case class InOrder(testFileNames: Seq[String], selectedTests: Map[String, Seq[String]] = Map.empty)
+      extends TestSelection {
     def groups(testGroups: Seq[TestGroup]) = {
       val rank = testFileNames.zipWithIndex.reverse.toMap
       testGroups
@@ -223,9 +273,13 @@ private[testrunner] object TestSelection {
           group -> group.taskDefs
             .filter(taskDef => rank.contains(taskDef.fullyQualifiedName))
             .sortBy(taskDef => rank(taskDef.fullyQualifiedName))
+            .map(taskDef => selectedTests.get(taskDef.fullyQualifiedName).fold(taskDef)(selecting(taskDef, _)))
         )
         .filter(_._2.nonEmpty)
         .sortBy { case (_, taskDefs) => rank(taskDefs.head.fullyQualifiedName) }
     }
   }
+
+  private def selecting(taskDef: TaskDefinition, testNames: Seq[String]): TaskDefinition =
+    taskDef.copy(selectors = testNames.map(name => TestSelector.of(name)))
 }

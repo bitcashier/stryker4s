@@ -7,7 +7,16 @@ import com.typesafe.config.ConfigFactory
 import fansi.Underlined
 import fs2.io.file.{Files, Path}
 import stryker4s.config.codec.{CirisConfigDecoders, Hocon, HoconConfigDecoders}
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, MutationLevel, ReporterType, TimeoutScope}
+import stryker4s.config.{
+  ConfigOrder,
+  CoverageAnalysis,
+  DashboardReportType,
+  ExcludedMutation,
+  MutantOrder,
+  MutationLevel,
+  ReporterType,
+  TimeoutScope
+}
 import stryker4s.log.Logger
 import sttp.model.Uri
 
@@ -61,6 +70,9 @@ class FileConfigSource[F[_]](h: ConfigValue[F, Hocon.HoconAt])
   override def timeoutFactor: ConfigValue[F, Double] = read("timeout-factor").as[Double]
 
   override def timeoutScope: ConfigValue[F, TimeoutScope] = read("timeout-scope").as[TimeoutScope]
+  override def coverageAnalysis: ConfigValue[F, CoverageAnalysis] =
+    read("coverage-analysis").as[CoverageAnalysis]
+  override def mutantOrder: ConfigValue[F, MutantOrder] = read("mutant-order").as[MutantOrder]
 
   override def previousReport: ConfigValue[F, Option[Path]] = read("previous-report").as[Path].map(_.some)
 

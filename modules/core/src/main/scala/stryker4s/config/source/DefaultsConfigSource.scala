@@ -65,6 +65,8 @@ class DefaultsConfigSource[F[_]]() extends ConfigSource[F] {
   override def timeoutFactor: ConfigValue[F, Double] = ConfigValue.default(1.5)
 
   override def timeoutScope: ConfigValue[F, TimeoutScope] = ConfigValue.default(TimeoutScope.Global)
+  override def coverageAnalysis: ConfigValue[F, CoverageAnalysis] = ConfigValue.default(CoverageAnalysis.PerTestFile)
+  override def mutantOrder: ConfigValue[F, MutantOrder] = ConfigValue.default(MutantOrder.Source)
 
   override def previousReport: ConfigValue[F, Option[Path]] = ConfigValue.default(none)
 

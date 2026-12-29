@@ -38,6 +38,24 @@ trait CirisConfigDecoders {
     }
   }
 
+  implicit def coverageAnalysisDecoder: ConfigDecoder[String, CoverageAnalysis] =
+    ConfigDecoder[String].mapOption("coverage-analysis") {
+      _.toLowerCase.replace("-", "") match {
+        case "pertestfile" => CoverageAnalysis.PerTestFile.some
+        case "pertest"     => CoverageAnalysis.PerTest.some
+        case _             => none
+      }
+    }
+
+  implicit def mutantOrderDecoder: ConfigDecoder[String, MutantOrder] =
+    ConfigDecoder[String].mapOption("mutant-order") {
+      _.toLowerCase match {
+        case "source"        => MutantOrder.Source.some
+        case "longest-first" => MutantOrder.LongestFirst.some
+        case _               => none
+      }
+    }
+
   implicit def timeoutScopeDecoder: ConfigDecoder[String, TimeoutScope] =
     ConfigDecoder[String].mapOption("timeout-scope") {
       _.toLowerCase match {

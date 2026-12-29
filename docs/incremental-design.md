@@ -67,25 +67,22 @@ Until the key is proven, a reuse is an assumption. So:
 
 ## Per-test coverage, and what it can share with the key
 
-Wanted next as a runner speed-up (not built in 1.1.2-bitcashier.8): run only the tests inside a covering test file that
-reached the mutant, not the whole file.
+Built in 1.1.2-bitcashier.11 as `coverage-analysis: perTest` (docs/configuration.md), opt-in:
 
-- Recording: coverage is switched per test file today (`setActiveTest` at each task). ScalaTest reports each test's
-  start (`TestStarting`) to a `Reporter`; the test-runner would install one that switches the active test to the test,
-  not the file, so `coverMutant` records (test file, test). munit and other frameworks need their own hook; a framework
-  without one keeps per-file coverage.
-- Running: a mutant's run would send `TaskDef`s with `TestSelector`s of the covering tests only (the sbt test interface
-  already carries selectors, `TaskDefinition.selectors`), in the order `CoveringTestOrder` gives, tests ordered within
-  a file by the same rules.
-- Constraint: a test may depend on what earlier tests of its file set up (fixtures in the constructor, `beforeAll`,
-  shared state), so a selector run can fail or pass where the whole file would not. Like the test-file order, it must
-  not change what the full run decides: the periodic full run (whole covering files) stays the verdict, and a status
-  that a per-test run and the full run disagree on is a finding against per-test selection, to be cross-checked the
-  same way as reused results above.
-- Sharing with the key: yes, the same recording point. Both need "what did this unit of tests touch", recorded at the
-  switch of the active test: per-test coverage records mutants per test, the key records classes used per test file.
-  One switch (per test where the framework reports tests, per file otherwise) can feed both, and a file's class set is
-  the union of its tests' sets, so recording per test serves the key too.
+- Recording: ScalaTest's `TestStarting` reaches a custom reporter (`-C`) only through its `DispatchReporter`, which hands
+  events to another thread, so it can not switch coverage in the test's own thread. What ScalaTest's sbt runner does
+  call synchronously, in the test's thread, is the test interface's `EventHandler`, once a test ENDS (`SbtReporter`).
+  So a test's end closes the coverage entry that was active (`coverage.closeActiveTest`): it holds what ran since the
+  test before it ended, and becomes that one test's (`TestFile.single_test`); a fresh entry of the file takes over. A
+  suite's constructor and `beforeAll` fall to its first test, which a selected run of it repeats; what runs after the
+  last test (`afterAll`) stays in an entry standing for the whole file. Only `org.scalatest.tools.Framework`'s groups
+  record this way; munit and the others keep per-file coverage.
+- Running: a mutant covered only by single tests of a file sends that file's test names in `StartTestRun.selected_tests`;
+  the test-runner replaces the file's selectors with a `TestSelector` each. A file any whole-file entry covers runs whole.
+  Files still go in `CoveringTestOrder`'s order; tests within a file keep their discovery order.
+- Constraint: as designed, a selected run must not change what the full run decides: the comparison is a run with
+  `perTest` against one without on the same commit, and a status they disagree on is a finding against it.
+- Sharing with the key: the same recording point. A file's class set would be the union of its tests' sets.
 
 ## Not in this design
 

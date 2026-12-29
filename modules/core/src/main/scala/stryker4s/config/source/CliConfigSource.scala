@@ -5,7 +5,16 @@ import ciris.*
 import fs2.io.file.Path
 import scopt.{DefaultOParserSetup, OEffect, OParser, OParserBuilder}
 import stryker4s.config.codec.CirisConfigDecoders
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, MutationLevel, ReporterType, TimeoutScope}
+import stryker4s.config.{
+  ConfigOrder,
+  CoverageAnalysis,
+  DashboardReportType,
+  ExcludedMutation,
+  MutantOrder,
+  MutationLevel,
+  ReporterType,
+  TimeoutScope
+}
 import sttp.model.Uri
 
 import java.nio.file.Path as JPath
@@ -71,6 +80,9 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
   override def timeout: ConfigValue[F, FiniteDuration] = parseOpt(opts.timeout)
   override def timeoutFactor: ConfigValue[F, Double] = parseOpt(opts.timeoutFactor)
   override def timeoutScope: ConfigValue[F, TimeoutScope] = parseOpt(opts.timeoutScope).as[TimeoutScope]
+  override def coverageAnalysis: ConfigValue[F, CoverageAnalysis] =
+    parseOpt(opts.coverageAnalysis).as[CoverageAnalysis]
+  override def mutantOrder: ConfigValue[F, MutantOrder] = parseOpt(opts.mutantOrder).as[MutantOrder]
   override def previousReport: ConfigValue[F, Option[Path]] =
     parseOpt(opts.previousReport).map(path => Path.fromNioPath(path).some)
   override def mutationLevel: ConfigValue[F, MutationLevel] = parseOpt(opts.mutationLevel).as[MutationLevel]
@@ -166,6 +178,18 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
         )
     )
 
+    val coverageAnalysis = makeOpt[String](
+      _.opt[String]("coverage-analysis")
+        .text(
+          "perTestFile (the default): a mutant runs the whole test files that covered it; perTest: only the tests that did (ScalaTest; other frameworks stay per test file)."
+        )
+    )
+
+    val mutantOrder = makeOpt[String](
+      _.opt[String]("mutant-order")
+        .text("source (the default): the mutants in the order found; longest-first: the longest expected first.")
+    )
+
     val maxTestRunnerReuse =
       makeOpt[Int](_.opt[Int]("max-test-runner-reuse").text("The maximum amount of times a test runner can be reused."))
 
@@ -217,6 +241,8 @@ class CliConfigSource[F[_]](args: Seq[String]) extends ConfigSource[F] with Ciri
             asAnyP(timeout),
             asAnyP(timeoutFactor),
             asAnyP(timeoutScope),
+            asAnyP(coverageAnalysis),
+            asAnyP(mutantOrder),
             asAnyP(previousReport),
             asAnyP(mutationLevel),
             asAnyP(maxTestRunnerReuse),

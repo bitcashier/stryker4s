@@ -6,7 +6,16 @@ import fs2.io.file.Path
 import sbt.Def
 import stryker4s.config.codec.CirisConfigDecoders
 import stryker4s.config.source.ConfigSource
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, MutationLevel, ReporterType, TimeoutScope}
+import stryker4s.config.{
+  ConfigOrder,
+  CoverageAnalysis,
+  DashboardReportType,
+  ExcludedMutation,
+  MutantOrder,
+  MutationLevel,
+  ReporterType,
+  TimeoutScope
+}
 import sttp.model.Uri
 
 import scala.concurrent.duration.FiniteDuration
@@ -123,6 +132,16 @@ object SbtConfigSource {
         strykerTimeoutScope.?.value,
         strykerTimeoutScope.key.label
       ).as[TimeoutScope]
+
+      override def coverageAnalysis: ConfigValue[F, CoverageAnalysis] = sbtSetting(
+        strykerCoverageAnalysis.?.value,
+        strykerCoverageAnalysis.key.label
+      ).as[CoverageAnalysis]
+
+      override def mutantOrder: ConfigValue[F, MutantOrder] = sbtSetting(
+        strykerMutantOrder.?.value,
+        strykerMutantOrder.key.label
+      ).as[MutantOrder]
 
       override def previousReport: ConfigValue[F, Option[Path]] = sbtSetting(
         strykerPreviousReport.?.value,

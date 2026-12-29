@@ -94,7 +94,8 @@ object Settings {
     moduleName := "stryker4s-testrunner",
     libraryDependencies ++= Seq(
       Dependencies.testInterface,
-      Dependencies.test.munit % Test
+      Dependencies.test.munit % Test,
+      Dependencies.test.scalatest % Test
     ),
     // The coverage the tests collect is one global object (package object `stryker4s`): two suites collecting at once
     // see each other's test files

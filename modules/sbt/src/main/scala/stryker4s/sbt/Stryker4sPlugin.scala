@@ -61,6 +61,12 @@ object Stryker4sPlugin extends AutoPlugin {
     val strykerTimeoutScope = settingKey[String](
       "What a mutant's timeout is measured from: global (the whole initial test run, the default) or per-mutant (the time its covering tests took in the initial test run)"
     )
+    val strykerCoverageAnalysis = settingKey[String](
+      "perTestFile (default): a mutant runs the whole test files that covered it; perTest: only the tests (ScalaTest)"
+    )
+    val strykerMutantOrder = settingKey[String](
+      "source (default): the mutants in the order found; longest-first: the longest expected first"
+    )
     val strykerPreviousReport =
       settingKey[File]("A JSON report of an earlier run: a mutant it says was killed runs its killing test first")
     val strykerMutationLevel = settingKey[String](

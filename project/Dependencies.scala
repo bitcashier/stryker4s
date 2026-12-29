@@ -23,6 +23,9 @@ object Dependencies {
     // Test dependencies
     val munit = "1.3.6"
 
+    // The per-test coverage tests run ScalaTest suites through ScalaTest's sbt framework, as a user's project does
+    val scalatest = "3.2.20"
+
     val munitCatsEffect = "2.2.1"
 
     // Direct dependencies
@@ -62,6 +65,7 @@ object Dependencies {
 
   object test {
     val munit = "org.scalameta" %% "munit" % versions.munit
+    val scalatest = "org.scalatest" %% "scalatest-funsuite" % versions.scalatest
     val munitCatsEffect = "org.typelevel" %% "munit-cats-effect" % versions.munitCatsEffect
   }
 

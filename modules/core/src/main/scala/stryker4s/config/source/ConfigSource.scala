@@ -7,7 +7,16 @@ import ciris.*
 import fansi.Color.*
 import fansi.Str
 import fs2.io.file.{Files, Path}
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, MutationLevel, ReporterType, TimeoutScope}
+import stryker4s.config.{
+  ConfigOrder,
+  CoverageAnalysis,
+  DashboardReportType,
+  ExcludedMutation,
+  MutantOrder,
+  MutationLevel,
+  ReporterType,
+  TimeoutScope
+}
 import stryker4s.log.Logger
 import sttp.model.Uri
 
@@ -50,6 +59,8 @@ trait ConfigSource[+F[_]] {
   def timeout: ConfigValue[F, FiniteDuration]
   def timeoutFactor: ConfigValue[F, Double]
   def timeoutScope: ConfigValue[F, TimeoutScope]
+  def coverageAnalysis: ConfigValue[F, CoverageAnalysis]
+  def mutantOrder: ConfigValue[F, MutantOrder]
   def previousReport: ConfigValue[F, Option[Path]]
   def mutationLevel: ConfigValue[F, MutationLevel]
   def maxTestRunnerReuse: ConfigValue[F, Option[Int]]

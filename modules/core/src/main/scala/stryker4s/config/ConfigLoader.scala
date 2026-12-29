@@ -34,7 +34,9 @@ private class ConfigLoader[F[_]](source: ConfigSource[F]) extends CirisConfigDec
 
   def mutantRun: ConfigValue[F, MutantRunOptions] = (
     source.timeoutScope,
-    source.previousReport
+    source.previousReport,
+    source.coverageAnalysis,
+    source.mutantOrder
   ).parMapN(MutantRunOptions.apply)
 
   def mutation: ConfigValue[F, MutationOptions] = (

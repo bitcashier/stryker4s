@@ -211,8 +211,14 @@ class MutantRunner(
 
     // Run all testable mutants
     val totalTestableMutants = testableMutants.size
+    val scheduled = MutantSchedule.ordered[(Path, MutantWithId)](
+      testableMutants,
+      _._2.id,
+      coverageExclusions.coveredMutants,
+      config.mutantRun.mutantOrder
+    )
     val testedMutants = Stream
-      .emits(testableMutants)
+      .emits(scheduled)
       .through(testRunnerPool.run { case (testRunner, (path, mutant)) =>
         val coverageForMutant = coverageExclusions.coveredMutants.getOrElse(mutant.id, Seq.empty)
         val metadata = mutant.mutatedCode.metadata

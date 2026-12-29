@@ -89,6 +89,22 @@ package object stryker4s {
         }
       }
 
+    /** Per-test coverage: the active entry becomes the one test `definition` that just ended (`single_test`, the test's
+      * own `duration`), holding what ran since the test before it ended, and a fresh entry of the same test file
+      * becomes active for the next test. Called from the thread the test ran in, when its end is reported, so what a
+      * test file runs after its last test (`afterAll`) lands in an entry that stands for the whole file.
+      */
+    protected[stryker4s] def closeActiveTest(definition: TestDefinition, duration: Option[FiniteDuration]): Unit =
+      if (collectCoverage.get()) {
+        val closedId = activeTest.get
+        tests.get(closedId).foreach { open =>
+          tests.update(closedId, TestFile(open.fullyQualifiedName, Seq(definition), duration, singleTest = true))
+          val nextId = TestFileId(testIds.getAndIncrement())
+          tests.update(nextId, TestFile(open.fullyQualifiedName, Seq.empty))
+          activeTest.set(nextId)
+        }
+      }
+
     private val testIds = new AtomicInteger(0)
 
     /** Set the currently running test.

@@ -7,7 +7,16 @@ import ciris.*
 import fansi.Color
 import fs2.io.file.Path
 import stryker4s.config.codec.CirisConfigDecoders
-import stryker4s.config.{ConfigOrder, DashboardReportType, ExcludedMutation, MutationLevel, ReporterType, TimeoutScope}
+import stryker4s.config.{
+  ConfigOrder,
+  CoverageAnalysis,
+  DashboardReportType,
+  ExcludedMutation,
+  MutantOrder,
+  MutationLevel,
+  ReporterType,
+  TimeoutScope
+}
 import stryker4s.log.Logger
 import sttp.model.Uri
 
@@ -51,6 +60,8 @@ class AggregateConfigSource[F[_]: Sync](sources: NonEmptyList[ConfigSource[F]])(
 
   override def timeoutFactor: ConfigValue[F, Double] = loadAndLog(_.timeoutFactor)
   override def timeoutScope: ConfigValue[F, TimeoutScope] = loadAndLog(_.timeoutScope)
+  override def coverageAnalysis: ConfigValue[F, CoverageAnalysis] = loadAndLog(_.coverageAnalysis)
+  override def mutantOrder: ConfigValue[F, MutantOrder] = loadAndLog(_.mutantOrder)
   override def previousReport: ConfigValue[F, Option[Path]] = loadAndLog(_.previousReport)
   override def mutationLevel: ConfigValue[F, MutationLevel] = loadAndLog(_.mutationLevel)
 

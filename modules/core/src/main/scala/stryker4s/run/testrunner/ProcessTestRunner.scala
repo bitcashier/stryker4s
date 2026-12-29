@@ -22,10 +22,14 @@ import scala.concurrent.duration.*
 
 /** A TestRunner that runs tests in a forked JVM (the `stryker4s-testrunner` process), communicating over a socket.
   */
-class ProcessTestRunner(testProcess: TestRunnerConnection) extends TestRunner {
+class ProcessTestRunner(
+    testProcess: TestRunnerConnection,
+    coverageAnalysis: CoverageAnalysis = CoverageAnalysis.PER_TEST_FILE
+) extends TestRunner {
 
   override def runMutant(mutant: MutantWithId, testsToRun: Seq[TestFile]): IO[MutantResult] = {
-    val request = StartTestRun.of(mutant.id, testsToRun.map(_.fullyQualifiedName))
+    val request =
+      StartTestRun.of(mutant.id, testsToRun.map(_.fullyQualifiedName), PerTestCoverage.selectedTests(testsToRun))
     val coveredBy = testsToRun.flatMap(_.definitions).map(_.id).some
 
     testProcess.sendMessage(request).map {
@@ -83,12 +87,16 @@ class ProcessTestRunner(testProcess: TestRunnerConnection) extends TestRunner {
     *   https://github.com/stryker-mutator/stryker4s/pull/565#issuecomment-688438699
     */
   override def initialTestRun(): IO[InitialTestRunResult] =
-    initialTestRunOf(Seq.empty).flatMap { firstRun =>
-      val firstCoverage = CoverageReport(firstRun.coverageTestNameMap)
+    initialTestRunOf(Seq.empty, coverageAnalysis).flatMap { firstRun =>
+      val testFiles = firstRun.coverageTestNameMap.testFiles.values.toSeq
+      val perTest = coverageAnalysis == CoverageAnalysis.PER_TEST
+      val firstCoverage =
+        if (perTest) PerTestCoverage.byMutant(CoverageReport(firstRun.coverageTestNameMap), orderedTestFiles(firstRun))
+        else CoverageReport(firstRun.coverageTestNameMap)
       val coveringTestFiles = ProcessTestRunner.coveringTestFileNames(firstRun.coverageTestNameMap)
       val secondRun =
         if (coveringTestFiles.isEmpty) IO.pure(none[CoverageTestRunResult])
-        else initialTestRunOf(coveringTestFiles).map(_.some)
+        else initialTestRunOf(coveringTestFiles, CoverageAnalysis.PER_TEST_FILE).map(_.some)
 
       secondRun.map { secondRun =>
         InitialTestRunCoverageReport(
@@ -96,14 +104,18 @@ class ProcessTestRunner(testProcess: TestRunnerConnection) extends TestRunner {
           firstCoverage,
           secondRun.fold(CoverageReport.empty)(run => CoverageReport(run.coverageTestNameMap)),
           firstRun.duration,
-          firstRun.coverageTestNameMap.testFiles.values.toSeq,
+          if (perTest) PerTestCoverage.merged(orderedTestFiles(firstRun)) else testFiles,
           (firstRun.failedTests ++ secondRun.toList.flatMap(_.failedTests)).distinct
         )
       }
     }
 
-  private def initialTestRunOf(testFileNames: Seq[String]): IO[CoverageTestRunResult] =
-    testProcess.sendMessage(StartInitialTestRun(testFileNames)).flatMap {
+  /** The test files of a run in the order the test-runner made their entries */
+  private def orderedTestFiles(run: CoverageTestRunResult): Seq[TestFile] =
+    run.coverageTestNameMap.testFiles.toSeq.sortBy(_._1.value).map(_._2)
+
+  private def initialTestRunOf(testFileNames: Seq[String], analysis: CoverageAnalysis): IO[CoverageTestRunResult] =
+    testProcess.sendMessage(StartInitialTestRun(testFileNames, analysis)).flatMap {
       case result: CoverageTestRunResult => IO.pure(result)
       case other                         => IO.raiseError(new MatchError(other))
     }
@@ -165,7 +177,13 @@ object ProcessTestRunner {
       _ <- createProcess(javaHome, classpath, javaOpts, envVars, socketAddress, id)
       conn <- connectToProcess(socketAddress)
       _ <- setupTestRunner(conn, testGroups).toResource
-    } yield new ProcessTestRunner(conn)
+    } yield new ProcessTestRunner(conn, coverageAnalysisOf(config))
+
+  /** The test-runner's name of the configured `coverage-analysis` */
+  def coverageAnalysisOf(config: Config): CoverageAnalysis = config.mutantRun.coverageAnalysis match {
+    case stryker4s.config.CoverageAnalysis.PerTestFile => CoverageAnalysis.PER_TEST_FILE
+    case stryker4s.config.CoverageAnalysis.PerTest     => CoverageAnalysis.PER_TEST
+  }
 
   def createProcess(
       javaHome: Option[File],

@@ -16,18 +16,19 @@ final class TestRunnerMessageHandler() extends MessageHandler {
 
   def handleMessage(req: Request): Response =
     req match {
-      case StartTestRun(mutantId, testFileNames) =>
+      case StartTestRun(mutantId, testFileNames, selectedTests) =>
         try {
-          val result = testRunner.runMutation(mutantId, testFileNames)
+          val result =
+            testRunner.runMutation(mutantId, testFileNames, selectedTests.map { case (k, v) => k -> v.names })
           toTestResult(result)
         } catch {
           case NonFatal(e) => ErrorDuringTestRun.of(e.toString())
         }
 
-      case StartInitialTestRun(testFileNames) =>
+      case StartInitialTestRun(testFileNames, coverageAnalysis) =>
         val ((duration, result), report) = collectCoverage {
           timed {
-            testRunner.initialTestRun(testFileNames)
+            testRunner.initialTestRun(testFileNames, coverageAnalysis)
           }
         }
         toInitialTestResult(result, report, duration)
@@ -50,10 +51,13 @@ final class TestRunnerMessageHandler() extends MessageHandler {
       result.failedTests
     )
 
-  /** Each test file of the coverage with how long it took in the run */
+  /** Each test file of the coverage with how long it took in the run; a single test keeps its own time, when its
+    * framework reported one
+    */
   private def withDurations(coverage: CoverageTestNameMap, result: TestRunResult): CoverageTestNameMap =
     coverage.copy(testFiles = coverage.testFiles.map { case (id, testFile) =>
-      id -> testFile.copy(duration = result.testFileDurations.get(testFile.fullyQualifiedName))
+      val fileDuration = result.testFileDurations.get(testFile.fullyQualifiedName)
+      id -> testFile.copy(duration = if (testFile.singleTest) testFile.duration.orElse(fileDuration) else fileDuration)
     })
 
 }

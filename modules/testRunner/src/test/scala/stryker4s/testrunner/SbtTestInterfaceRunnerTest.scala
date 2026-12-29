@@ -102,5 +102,8 @@ class SlowFixtureSuite extends munit.FunSuite {
 }
 
 class OtherFixtureSuite extends munit.FunSuite {
-  test("other")(FixtureSuites.failIfKilled())
+  test("other") {
+    stryker4s.coverage.coverMutant(PerTestFixtures.InMunit)
+    FixtureSuites.failIfKilled()
+  }
 }

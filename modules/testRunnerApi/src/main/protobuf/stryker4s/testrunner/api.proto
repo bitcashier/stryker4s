@@ -27,12 +27,30 @@ message StartTestRun {
   int32 mutant_id = 1 [(scalapb.field).type = "stryker4s.model.MutantId"];
   // Fully qualified names of the test files (suites) to run
   repeated string test_file_names = 3;
+  // The tests to run of a test file, by its fully qualified name (`coverage-analysis` perTest): the file runs only
+  // these, in this order, through `TestSelector`s. A file named in `test_file_names` and not here runs whole.
+  map<string, TestNames> selected_tests = 4;
+}
+
+// The names of tests of one test file, as its framework reports them (`TestSelector.testName`).
+message TestNames {
+  repeated string names = 1;
 }
 
 // Run the tests without a mutant activated, collecting coverage.
 message StartInitialTestRun {
   // Fully qualified names of the test files (suites) to run, in the order they were discovered. Empty: every test file.
   repeated string test_file_names = 1;
+  // How finely the run records which tests cover a mutant. Unset: per test file, as before.
+  CoverageAnalysis coverage_analysis = 2;
+}
+
+// PER_TEST_FILE: a mutant is covered by the test files that ran it. PER_TEST: by the tests that ran it, for a framework
+// that reports each test as it ends in the test's own thread and runs the tests a `TestSelector` names (ScalaTest);
+// a test file of any other framework, and what a file runs after its last test (`afterAll`), keep per test file.
+enum CoverageAnalysis {
+  PER_TEST_FILE = 0;
+  PER_TEST = 1;
 }
 
 // Set up the test-runner with the tests to run. Sent once, before any test run.
@@ -147,6 +165,9 @@ message TestFile {
   // How long the test file took in the initial test run that reported it: the summed time of its tasks. Unset from a
   // test-runner older than 1.1.2-bitcashier.8.
   optional int64 duration = 3 [(scalapb.field).type = "scala.concurrent.duration.FiniteDuration"];
+  // PER_TEST coverage: true when this entry is ONE test of the file (its single definition), covering what that test
+  // ran (from the end of the test before it), its duration the test's own; false (the default): the whole file.
+  bool single_test = 4;
 }
 
 // A single test in a `TestFile`.
