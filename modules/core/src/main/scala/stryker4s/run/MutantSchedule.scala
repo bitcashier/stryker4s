@@ -7,10 +7,16 @@ import stryker4s.testrunner.api.TestFile
 /** The order the testable mutants are handed to the test-runners (`mutant-order`). */
 object MutantSchedule {
 
-  /** `mutants` in the configured order. `longest-first`: by the summed initial-run time of each mutant's covering tests,
-    * longest first; a mutant one of whose covering tests has no time goes after those with one; ties keep their order.
+  /** `mutants` in the configured order. `longest-first`: by the summed initial-run time of each mutant's covering
+    * tests, longest first; a mutant one of whose covering tests has no time goes after those with one; ties keep their
+    * order.
     */
-  def ordered[A](mutants: Seq[A], idOf: A => MutantId, coverage: Map[MutantId, Seq[TestFile]], order: MutantOrder): Seq[A] =
+  def ordered[A](
+      mutants: Seq[A],
+      idOf: A => MutantId,
+      coverage: Map[MutantId, Seq[TestFile]],
+      order: MutantOrder
+  ): Seq[A] =
     order match {
       case MutantOrder.Source       => mutants
       case MutantOrder.LongestFirst =>
